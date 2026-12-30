@@ -1,0 +1,157 @@
+import GameController
+
+/// Turns game controllers and the Siri Remote into `InputAction`s.
+///
+/// The first gamepad is player 1 and the second player 2. A Siri Remote takes the next free
+/// place, so one gamepad plus the remote is enough for two players.
+final class ControllerInput {
+    var onAction: (InputAction) -> Void = { _ in }
+    /// Called when controllers come and go.
+    var onChange: () -> Void = {}
+
+    private let repeater = Repeater()
+    private var held: [String: Bool] = [:]
+    private var observers: [NSObjectProtocol] = []
+
+    private(set) var hasGamepad = false
+
+    func start() {
+        let center = NotificationCenter.default
+        for name in [Notification.Name.GCControllerDidConnect, .GCControllerDidDisconnect] {
+            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                self?.configure()
+            })
+        }
+        configure()
+    }
+
+    deinit {
+        observers.forEach(NotificationCenter.default.removeObserver)
+    }
+
+    func releaseAll() {
+        repeater.releaseAll()
+        held.removeAll()
+    }
+
+    private func configure() {
+        releaseAll()
+        let controllers = GCController.controllers()
+        let gamepads = controllers.filter { $0.extendedGamepad != nil }
+        let remotes = controllers.filter { $0.extendedGamepad == nil && $0.microGamepad != nil }
+        hasGamepad = !gamepads.isEmpty
+
+        for (number, controller) in gamepads.prefix(2).enumerated() {
+            controller.playerIndex = number == 0 ? .index1 : .index2
+            bind(controller.extendedGamepad!, player: number)
+        }
+        for controller in remotes {
+            bindRemote(controller, player: min(gamepads.count, 1))
+        }
+        onChange()
+    }
+
+    private func bind(_ pad: GCExtendedGamepad, player: Int) {
+        let update = { [weak self, weak pad] in
+            guard let self, let pad else { return }
+            let stick = Self.direction(x: pad.leftThumbstick.xAxis.value, y: pad.leftThumbstick.yAxis.value)
+            let buttons: [(Direction, GCControllerButtonInput)] = [
+                (.up, pad.dpad.up), (.down, pad.dpad.down), (.left, pad.dpad.left), (.right, pad.dpad.right),
+            ]
+            for (direction, button) in buttons {
+                self.setDirection(direction, held: button.isPressed || stick == direction, player: player)
+            }
+        }
+        pad.dpad.valueChangedHandler = { _, _, _ in update() }
+        pad.leftThumbstick.valueChangedHandler = { _, _, _ in update() }
+
+        onPress(pad.buttonA) { [weak self] in self?.onAction(.use(player: player)) }
+        onPress(pad.buttonB) { [weak self] in self?.onAction(.undo) }
+        for button in [pad.buttonX, pad.buttonY, pad.leftShoulder, pad.rightShoulder] {
+            onPress(button) { [weak self] in self?.onAction(.switchRobot) }
+        }
+        if let view = pad.buttonOptions {
+            onPress(view) { [weak self] in self?.onAction(.restart) }
+        }
+        onPress(pad.buttonMenu) { [weak self] in self?.onAction(.menu) }
+    }
+
+    /// Siri Remote: click an edge to walk, click the middle for "Använd", Play/Pause switches
+    /// robot (hold it to undo) and Back opens the menu. Merely touching the surface does nothing.
+    private func bindRemote(_ controller: GCController, player: Int) {
+        guard let remote = controller.microGamepad else { return }
+        remote.reportsAbsoluteDpadValues = true
+        remote.allowsRotation = false
+
+        let profile = controller.physicalInputProfile
+        if let ring = profile.dpads[GCInputDirectionalCardinalDpad] {
+            // Second generation and later: the clickpad ring is its own set of buttons.
+            let buttons: [(Direction, GCControllerButtonInput)] = [
+                (.up, ring.up), (.down, ring.down), (.left, ring.left), (.right, ring.right),
+            ]
+            for (direction, button) in buttons {
+                button.pressedChangedHandler = { [weak self] _, _, pressed in
+                    self?.setDirection(direction, held: pressed, player: player)
+                }
+            }
+            let middle = profile.buttons[GCInputDirectionalCenterButton] ?? remote.buttonA
+            onPress(middle) { [weak self] in self?.onAction(.use(player: player)) }
+        } else {
+            // First generation: one click for the whole surface, so look at where the finger is.
+            var walking: Direction?
+            remote.buttonA.pressedChangedHandler = { [weak self, weak remote] _, _, pressed in
+                guard let self, let remote else { return }
+                if pressed {
+                    walking = Self.direction(x: remote.dpad.xAxis.value, y: remote.dpad.yAxis.value)
+                    if let walking {
+                        self.setDirection(walking, held: true, player: player)
+                    } else {
+                        self.onAction(.use(player: player))
+                    }
+                } else if let direction = walking {
+                    walking = nil
+                    self.setDirection(direction, held: false, player: player)
+                }
+            }
+        }
+
+        var holdTimer: Timer?
+        remote.buttonX.pressedChangedHandler = { [weak self] _, _, pressed in
+            if pressed {
+                holdTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: false) { _ in
+                    holdTimer = nil
+                    self?.onAction(.undo)
+                }
+            } else if let timer = holdTimer {
+                timer.invalidate()
+                holdTimer = nil
+                self?.onAction(.switchRobot)
+            }
+        }
+        onPress(remote.buttonMenu) { [weak self] in self?.onAction(.menu) }
+    }
+
+    private func onPress(_ button: GCControllerButtonInput, _ fire: @escaping () -> Void) {
+        button.pressedChangedHandler = { _, _, pressed in
+            if pressed { fire() }
+        }
+    }
+
+    private func setDirection(_ direction: Direction, held isHeld: Bool, player: Int) {
+        let id = "\(player):\(direction.rawValue)"
+        guard (held[id] ?? false) != isHeld else { return }
+        held[id] = isHeld
+        if isHeld {
+            repeater.press(id) { [weak self] in self?.onAction(.direction(player: player, direction)) }
+        } else {
+            repeater.release(id)
+        }
+    }
+
+    /// Nil near the centre. In GameController, positive y is up.
+    private static func direction(x: Float, y: Float) -> Direction? {
+        guard max(abs(x), abs(y)) >= 0.5 else { return nil }
+        if abs(x) > abs(y) { return x > 0 ? .right : .left }
+        return y > 0 ? .up : .down
+    }
+}

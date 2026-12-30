@@ -1,0 +1,17 @@
+import { describe, expect, it } from 'vitest';
+import * as bridge from '../src/native/bridge';
+
+describe('tvOS bridge', () => {
+  it('lists the levels and reports what Swift needs to draw', () => {
+    expect(JSON.parse(bridge.levels())).toHaveLength(2);
+    const view = JSON.parse(bridge.load(1));
+    expect(view.tiles).toHaveLength(view.width * view.height);
+    expect(view.robots[0]).toMatchObject({ module: 'magnet', magnetDistance: null });
+  });
+
+  it('moves and undoes', () => {
+    const start = JSON.parse(bridge.load(0));
+    expect(JSON.parse(bridge.command(0, 'down')).canUndo).toBe(true);
+    expect(JSON.parse(bridge.undo()).robots).toEqual(start.robots);
+  });
+});

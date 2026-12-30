@@ -1,0 +1,48 @@
+import UIKit
+
+extension UIColor {
+    convenience init(hex: UInt32) {
+        self.init(
+            red: CGFloat((hex >> 16) & 0xff) / 255,
+            green: CGFloat((hex >> 8) & 0xff) / 255,
+            blue: CGFloat(hex & 0xff) / 255,
+            alpha: 1
+        )
+    }
+}
+
+/// Same colours as the web prototype.
+enum Palette {
+    static let background = UIColor(hex: 0x14171f)
+    static let ink = UIColor(hex: 0x14171f)
+    static let text = UIColor(hex: 0xe8eaf0)
+    static let dimText = UIColor(hex: 0xaab1c5)
+    static let wall = UIColor(hex: 0x3b4254)
+    static let wallTop = UIColor(hex: 0x4a5268)
+    static let pit = UIColor(hex: 0x07080b)
+    static let pitEdge = UIColor(hex: 0x1b1f2a)
+    static let floorEdge = UIColor(hex: 0x232835)
+    static let floor = UIColor(hex: 0x272d3c)
+    static let exit = UIColor(hex: 0x1f5c3a)
+    static let exitArrow = UIColor(hex: 0x7ee2a0)
+    static let box = UIColor(hex: 0xa9713d)
+    static let boxEdge = UIColor(hex: 0x6e4522)
+    static let magnet = UIColor(hex: 0xff5a5a)
+    static let button = UIColor(hex: 0x2b3142)
+    static let buttonEdge = UIColor(hex: 0x444c63)
+    static let robots = [UIColor(hex: 0xff9f43), UIColor(hex: 0x4dd4c6)]
+
+    static func door(_ id: String) -> UIColor {
+        switch id {
+        case "a": return UIColor(hex: 0xe8c547)
+        case "b": return UIColor(hex: 0xc084fc)
+        case "c": return UIColor(hex: 0x60a5fa)
+        default: return UIColor(hex: 0xf472b6)
+        }
+    }
+}
+
+enum Fonts {
+    static let bold = "HelveticaNeue-Bold"
+    static let regular = "HelveticaNeue"
+}

@@ -1,0 +1,305 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+		B01700000000000000000001 = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.application;
+			includeInIndex = 0;
+			path = BoltMates.app;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		B01700000000000000000002 = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.cfbundle;
+			includeInIndex = 0;
+			path = BoltMatesTests.xctest;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		B01700000000000000000003 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.xml;
+			path = Info.plist;
+			sourceTree = "<group>";
+		};
+		B01700000000000000000004 = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = BoltMates;
+			sourceTree = "<group>";
+		};
+		B01700000000000000000005 = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = BoltMatesTests;
+			sourceTree = "<group>";
+		};
+		B01700000000000000000006 = {
+			isa = PBXGroup;
+			children = (
+				B01700000000000000000001,
+				B01700000000000000000002,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		B01700000000000000000007 = {
+			isa = PBXGroup;
+			children = (
+				B01700000000000000000004,
+				B01700000000000000000005,
+				B01700000000000000000003,
+				B01700000000000000000006,
+			);
+			sourceTree = "<group>";
+		};
+		B01700000000000000000008 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B01700000000000000000009 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B0170000000000000000000A = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B0170000000000000000000B = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B0170000000000000000000C = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B0170000000000000000000D = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B0170000000000000000000E = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SDKROOT = appletvos;
+				TVOS_DEPLOYMENT_TARGET = 17.0;
+				SWIFT_VERSION = 5.0;
+				CLANG_ENABLE_MODULES = YES;
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				ONLY_ACTIVE_ARCH = YES;
+				ENABLE_TESTABILITY = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+			};
+			name = Debug;
+		};
+		B0170000000000000000000F = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SDKROOT = appletvos;
+				TVOS_DEPLOYMENT_TARGET = 17.0;
+				SWIFT_VERSION = 5.0;
+				CLANG_ENABLE_MODULES = YES;
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+			};
+			name = Release;
+		};
+		B01700000000000000000010 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B0170000000000000000000E,
+				B0170000000000000000000F,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B01700000000000000000011 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = 3;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 0.1;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.erland.boltmates;
+				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Bolt Mates";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+			};
+			name = Debug;
+		};
+		B01700000000000000000012 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = 3;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 0.1;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.erland.boltmates;
+				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Bolt Mates";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+			};
+			name = Release;
+		};
+		B01700000000000000000013 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B01700000000000000000011,
+				B01700000000000000000012,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B01700000000000000000014 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = 3;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 0.1;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.erland.boltmates.tests;
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/BoltMates.app/BoltMates";
+			};
+			name = Debug;
+		};
+		B01700000000000000000015 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = 3;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 0.1;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.erland.boltmates.tests;
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/BoltMates.app/BoltMates";
+			};
+			name = Release;
+		};
+		B01700000000000000000016 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B01700000000000000000014,
+				B01700000000000000000015,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B01700000000000000000017 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B01700000000000000000013;
+			buildPhases = (
+				B01700000000000000000008,
+				B01700000000000000000009,
+				B0170000000000000000000A,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				B01700000000000000000004,
+			);
+			name = BoltMates;
+			productName = BoltMates;
+			productReference = B01700000000000000000001;
+			productType = "com.apple.product-type.application";
+		};
+		B01700000000000000000019 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B01700000000000000000018;
+			proxyType = 1;
+			remoteGlobalIDString = B01700000000000000000017;
+			remoteInfo = BoltMates;
+		};
+		B0170000000000000000001A = {
+			isa = PBXTargetDependency;
+			target = B01700000000000000000017;
+			targetProxy = B01700000000000000000019;
+		};
+		B0170000000000000000001B = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B01700000000000000000016;
+			buildPhases = (
+				B0170000000000000000000B,
+				B0170000000000000000000C,
+				B0170000000000000000000D,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				B0170000000000000000001A,
+			);
+			fileSystemSynchronizedGroups = (
+				B01700000000000000000005,
+			);
+			name = BoltMatesTests;
+			productName = BoltMatesTests;
+			productReference = B01700000000000000000002;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		B01700000000000000000018 = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					B0170000000000000000001B = {
+						TestTargetID = B01700000000000000000017;
+					};
+				};
+			};
+			buildConfigurationList = B01700000000000000000010;
+			developmentRegion = sv;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				sv,
+				Base,
+			);
+			mainGroup = B01700000000000000000007;
+			productRefGroup = B01700000000000000000006;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				B01700000000000000000017,
+				B0170000000000000000001B,
+			);
+		};
+	};
+	rootObject = B01700000000000000000018;
+}
