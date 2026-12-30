@@ -4,18 +4,14 @@ import XCTest
 /// Proves that the shared core runs in JavaScriptCore on tvOS. The rules themselves are
 /// tested once, in TypeScript.
 final class GameCoreTests: XCTestCase {
-    /// Shortest solutions from src/core/solver.ts: robot number, then u/d/l/r or a (Använd).
-    private let solutions = [
-        "0d 0r 0r 1r 0r 0r 0r 0r 1r 1r 0u 0r 0r 1r 1r 1r 1r 1r",
-        "0r 0r 0r 0r 0u 0a 0r 0r 0r 0u 1r 1r 1r 1r 1r 1r 0a 0r 0r 1r 1r 1r",
-        "0r 0r 0u 0a 0a 0a 0d 0r 0r 0r 1u 1r 1r 1r 1r 1a 1d 1d",
-        "0u 0u 1u 1u 1r 0u 0r 0d 0l 0d 0l 0r 1r 0a 0u 0u 0l 1u 1u",
-        "0r 1l 0u 0u 0l 0a 0r 0d 0d 0a 0r 0r 0a 0d 1r 1u 1r 1d 1r",
-    ]
-
-    func testSolvesTheFirstLevels() {
+    func testSolvesEveryLevel() throws {
+        // One solution per level: robot number, then u/d/l/r or a (Använd). The same file is
+        // checked against core.js on Linux, in tests/core-bundle.test.ts.
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "solutions", withExtension: "json"))
+        let solutions = try JSONDecoder().decode([String].self, from: Data(contentsOf: url))
         let core = GameCore(bundle: Bundle(for: GameScene.self))
         let moves: [Character: Direction] = ["u": .up, "d": .down, "l": .left, "r": .right]
+        XCTAssertEqual(solutions.count, core.levelNames.count)
         for (level, solution) in solutions.enumerated() {
             var view = core.load(level: level)
             XCTAssertFalse(view.solved)

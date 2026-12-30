@@ -69,8 +69,15 @@ npm run build:core  # spelkärnan till tvOS-appen (checka in resultatet)
 
 ## Publicering
 
-GitHub Actions testar och bygger vid varje push. tvOS-appen byggs och testas på macOS
-(`.github/workflows/tvos.yml`), och skärmbilder från simulatorn sparas som artefakten *screenshots*. Push till `main` publicerar till GitHub Pages.
+Vid varje push testar och bygger GitHub Actions på Linux: regler, banor, webben och att `core.js`
+är aktuell och klarar alla banor. Push till `main` publicerar till GitHub Pages.
+
+tvOS-appen byggs på macOS (`.github/workflows/tvos.yml`) bara när Swift-koden eller det den läser
+har ändrats (`tvos/`, `src/native/`, `src/core/types.ts`), vid release (en tagg `v*`, t.ex. `v0.2`)
+och för hand under **Actions → tvOS → Run workflow**. Skärmbilder från simulatorn sparas som
+artefakten *screenshots*. Ibland saknar GitHub lediga macOS-maskiner: jobbet avbryts då efter 15
+minuter utan att ha startat, och går att köra om med **Re-run failed jobs**.
+
 En gång måste Pages slås på: **Settings → Pages → Source: GitHub Actions**.
 
 Teknik, regler och nya banor: se [docs/design.md](docs/design.md).

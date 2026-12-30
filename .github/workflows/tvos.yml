@@ -1,28 +1,46 @@
 name: tvOS
 
+# macOS runners are scarce. Rules, levels and core.js are tested on Linux (deploy.yml), so this
+# only runs when the Swift side or what it reads can have changed, on release tags, or by hand.
 on:
   push:
+    branches: [main]
+    # Path filters do not apply to tags: every release is built.
+    tags: ['v*']
+    paths:
+      - 'tvos/**'
+      # Generated from src/ and checked on Linux, as are the solutions.
+      - '!tvos/BoltMates/Resources/core.js'
+      - '!tvos/BoltMatesTests/solutions.json'
+      # What Swift decodes.
+      - 'src/native/**'
+      - 'src/core/types.ts'
+      - '.github/workflows/tvos.yml'
   pull_request:
+    paths:
+      - 'tvos/**'
+      # Generated from src/ and checked on Linux, as are the solutions.
+      - '!tvos/BoltMates/Resources/core.js'
+      - '!tvos/BoltMatesTests/solutions.json'
+      # What Swift decodes.
+      - 'src/native/**'
+      - 'src/core/types.ts'
+      - '.github/workflows/tvos.yml'
   workflow_dispatch:
+
+concurrency:
+  group: tvos-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - name: Check that core.js matches src/
-        run: |
-          npm run build:core
-          git diff --exit-code tvos/BoltMates/Resources || { echo "::error::Run npm run build:core and commit the result"; exit 1; }
       - name: Pick a simulator
         run: |
           UDID=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("tvOS")) | .value[]] | last | .udid')
