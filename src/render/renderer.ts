@@ -9,6 +9,9 @@ const DOOR_COLORS: Record<string, string> = { a: '#e8c547', b: '#c084fc', c: '#6
 /** How far a drawing that faces down has to turn to face each way. */
 const HEADINGS = { down: 0, left: Math.PI / 2, up: Math.PI, right: -Math.PI / 2 };
 
+/** Narrow enough to roll through an open door without touching its posts. */
+const ROBOT_SIZE = 0.82;
+
 export class Renderer {
   private readonly ctx: CanvasRenderingContext2D;
   /** Positions as drawn; they glide towards the real grid positions. */
@@ -233,7 +236,7 @@ export class Renderer {
         // Turn the shortest way round.
         const turn = Math.atan2(Math.sin(HEADINGS[robot.dir] - this.headings[i]), Math.cos(HEADINGS[robot.dir] - this.headings[i]));
         this.headings[i] += Math.sign(turn) * Math.min(Math.abs(turn), dt / 110);
-        const scale = robot.carried ? 0.55 : robot.small ? 0.65 : 1;
+        const scale = ROBOT_SIZE * (robot.carried ? 0.55 : robot.small ? 0.65 : 1);
         ctx.save();
         ctx.translate((at.x + 0.5) * s, (at.y + (robot.carried ? 0.15 : 0.5)) * s);
         ctx.scale(scale, scale);
@@ -259,7 +262,7 @@ export class Renderer {
     const way = solid(-1) && solid(1) ? 'v' : 'h';
     const px = x * s;
     const py = y * s;
-    const slide = now * s * 0.34;
+    const slide = now * s * 0.38;
     this.image(`door-${id}-track-${way}`, px, py, s);
     ctx.save();
     ctx.beginPath();
@@ -348,7 +351,7 @@ export class Renderer {
       ctx.strokeStyle = '#ffe9a8';
       ctx.lineWidth = s * 0.05;
       ctx.beginPath();
-      ctx.arc(0, 0, s * (0.48 + Math.sin(now / 220) * 0.015), 0, Math.PI * 2);
+      ctx.arc(0, 0, s * (0.46 + Math.sin(now / 220) * 0.012), 0, Math.PI * 2);
       ctx.stroke();
     }
     // Breathing while idle; rolling stretches the body a little.
@@ -367,7 +370,7 @@ export class Renderer {
     ctx.restore();
     // The number and the module stay upright.
     this.label(String(i + 1), 0, s * 0.01, s * 0.18, '#3a2418');
-    if (robot.module !== 'none') this.image(`module-${robot.module}`, s * 0.16, -s * 0.54, s * 0.38);
+    if (robot.module !== 'none') this.image(`module-${robot.module}`, s * 0.1, -s * 0.46, s * 0.38);
   }
 
   private rect(x: number, y: number, w: number, h: number, color: string): void {
