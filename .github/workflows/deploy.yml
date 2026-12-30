@@ -25,6 +25,21 @@ jobs:
         with:
           path: dist
 
+  # Its own job, so that a stale tvOS file never holds back the web deploy.
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Check that core.js matches src/
+        run: |
+          npm run build:core
+          git diff --exit-code tvos/BoltMates/Resources || { echo "::error::Run npm run build:core and commit the result"; exit 1; }
+
   deploy:
     if: github.ref == 'refs/heads/main'
     needs: build

@@ -71,7 +71,8 @@ tests/        regeltester, bantester och bryggans test
 `npm run build:core` bygger `src/native/bridge.ts` med hela kärnan och banorna till
 `tvos/BoltMates/Resources/core.js`. Filen är incheckad, så Xcode behöver inte Node.
 **Bygg om och checka in den när `src/core`, `src/levels` eller `src/native` ändras** –
-GitHub Actions stoppar annars.
+GitHub Actions stoppar annars. En ny eller ändrad bana behöver också en lösning i
+`tvos/BoltMatesTests/solutions.json` (en rad per bana: robot och `u`/`d`/`l`/`r`/`a`).
 
 Kärnan får inte använda webb- eller Node-API:er; JavaScriptCore har bara själva språket.
 
