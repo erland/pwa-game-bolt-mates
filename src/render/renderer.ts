@@ -210,7 +210,7 @@ export class Renderer {
       });
   }
 
-  /** A sliding door seen from above: two leaves that disappear into the posts at its ends. */
+  /** In a passage, two leaves that slide into the posts at its ends; out in the open, a sinking block. */
   private door(board: Session['board'], id: string, x: number, y: number, s: number, open: boolean): void {
     const ctx = this.ctx;
     const key = `${x},${y}`;
@@ -218,11 +218,23 @@ export class Renderer {
     const was = this.doors.get(key) ?? goal;
     const now = was + Math.sign(goal - was) * Math.min(Math.abs(goal - was), this.frameTime / 220);
     this.doors.set(key, now);
-    // Walls above and below mean that the passage runs sideways and the door stands upright.
-    const solid = (dy: number) => tileAt(board, { x, y: y + dy }).kind === 'wall';
-    const way = solid(-1) && solid(1) ? 'v' : 'h';
     const px = x * s;
     const py = y * s;
+    // Walls above and below mean that the passage runs sideways and the door stands upright.
+    const solid = (dx: number, dy: number) => tileAt(board, { x: x + dx, y: y + dy }).kind === 'wall';
+    const upright = solid(0, -1) && solid(0, 1);
+    if (!upright && !(solid(-1, 0) && solid(1, 0))) {
+      // Reachable from several sides: a block that sinks into the floor.
+      this.image(`door-${id}-sunk`, px, py, s);
+      if (now < 1) {
+        const size = s * (1 - now * 0.45);
+        ctx.globalAlpha = 1 - now;
+        this.image(`door-${id}-block`, px + (s - size) / 2, py + (s - size) / 2, size);
+        ctx.globalAlpha = 1;
+      }
+      return;
+    }
+    const way = upright ? 'v' : 'h';
     const slide = now * s * 0.38;
     this.image(`door-${id}-track-${way}`, px, py, s);
     ctx.save();

@@ -1,7 +1,11 @@
 import SpriteKit
 
-/// A sliding door seen from above: two leaves that disappear into the posts at its ends.
-final class DoorNode: SKNode {
+/// A door seen from above. In a passage, two leaves slide into the posts at its ends.
+class DoorNode: SKNode {
+    func setOpen(_ open: Bool) {}
+}
+
+final class SlidingDoorNode: DoorNode {
     private let side: CGFloat
     private let leaves: [SKSpriteNode]
     private let tag: SKSpriteNode
@@ -42,12 +46,40 @@ final class DoorNode: SKNode {
         return [CGPoint(x: slide.dx * open, y: slide.dy * open), CGPoint(x: -slide.dx * open, y: -slide.dy * open)]
     }
 
-    func setOpen(_ open: Bool) {
+    override func setOpen(_ open: Bool) {
         guard open != isOpen else { return }
         isOpen = open
         for (leaf, position) in zip(leaves, positions) {
             leaf.run(.move(to: position, duration: 0.22), withKey: "slide")
         }
         tag.run(.fadeAlpha(to: open ? 0 : 1, duration: 0.22), withKey: "fade")
+    }
+}
+
+/// Reachable from several sides: a block that sinks into the floor.
+final class SinkingDoorNode: DoorNode {
+    private let block: SKSpriteNode
+    private var isOpen: Bool
+
+    init(id: String, side: CGFloat, open: Bool) {
+        block = Art.sprite("door-\(id)-block", size: side)
+        isOpen = open
+        super.init()
+        addChild(Art.sprite("door-\(id)-sunk", size: side))
+        block.zPosition = 0.1
+        block.alpha = open ? 0 : 1
+        block.setScale(open ? 0.55 : 1)
+        addChild(block)
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    override func setOpen(_ open: Bool) {
+        guard open != isOpen else { return }
+        isOpen = open
+        block.run(.group([
+            .fadeAlpha(to: open ? 0 : 1, duration: 0.22),
+            .scale(to: open ? 0.55 : 1, duration: 0.22),
+        ]), withKey: "sink")
     }
 }

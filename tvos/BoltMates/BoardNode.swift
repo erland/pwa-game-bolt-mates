@@ -219,7 +219,9 @@ final class BoardNode: SKNode {
             add(Art.sprite("button-\(id)\(active ? "-down" : "")", size: s), to: node, z: 0.1)
         case .door:
             let upright = kind(view, x, y - 1) == .wall && kind(view, x, y + 1) == .wall
-            let door = DoorNode(id: id, upright: upright, side: s, open: active)
+            let door: DoorNode = upright || wallsBeside
+                ? SlidingDoorNode(id: id, upright: upright, side: s, open: active)
+                : SinkingDoorNode(id: id, side: s, open: active)
             add(door, to: node, z: 0.1)
             doorNodes[y * view.width + x] = door
         }
