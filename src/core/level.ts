@@ -7,6 +7,9 @@ import type { Bench, Board, Box, LevelData, Pos, State, Tile } from './types';
  *   '%' power cell   '+' socket for a power cell
  *   '=' tube: boxes and cells pass through, robots do not fit
  *   '^' low barrier: only the lift reaches across   '&' workbench
+ *   '!' fire   '-' ice   'x' cracked floor   'G' glass crate
+ *   'm' shrinking machine   ':' vent   'o' teleport (a pair)
+ *   '>' '<' 'v' 'n' laser pointing that way   '3' '4' plate that lights the lasers for robot 1 or 2
  *   'a'-'d' button         'A'-'D' door opened by the button with the same letter
  */
 export function parseLevel(data: LevelData): { board: Board; state: State } {
@@ -35,7 +38,18 @@ export function parseLevel(data: LevelData): { board: Board; state: State } {
         tile = { kind: 'bench' };
         benches.push({ x, y, module: data.benches?.[benches.length] ?? 'none' });
       }
-      else if (c === '$' || c === '%') boxes.push({ x, y, cell: c === '%' });
+      else if (c === '$' || c === '%' || c === 'G') boxes.push({ x, y, cell: c === '%', glass: c === 'G' });
+      else if (c === '!') tile = { kind: 'fire' };
+      else if (c === '-') tile = { kind: 'ice' };
+      else if (c === 'x') tile = { kind: 'crack' };
+      else if (c === 'm') tile = { kind: 'shrinker' };
+      else if (c === ':') tile = { kind: 'vent' };
+      else if (c === 'o') tile = { kind: 'teleport' };
+      else if (c === '>') tile = { kind: 'emitter', dir: 'right' };
+      else if (c === '<') tile = { kind: 'emitter', dir: 'left' };
+      else if (c === 'v') tile = { kind: 'emitter', dir: 'down' };
+      else if (c === 'n') tile = { kind: 'emitter', dir: 'up' };
+      else if (c === '3' || c === '4') tile = { kind: 'sensor', robot: c === '3' ? 0 : 1 };
       else if (c !== '.') throw new Error(`${data.id}: unknown tile '${c}'`);
       tiles.push(tile);
     }
@@ -51,15 +65,20 @@ export function parseLevel(data: LevelData): { board: Board; state: State } {
     throw new Error(`${data.id}: needs one module in 'benches' per workbench '&'`);
   }
 
+  if (![0, 2].includes(count('teleport'))) throw new Error(`${data.id}: teleports 'o' come in pairs`);
+
   return {
     board: { id: data.id, name: data.name, hint: data.hint, width, height, tiles },
     state: {
       robots: [
-        { ...starts[0], dir: 'right', module: data.modules[0], carried: false },
-        { ...starts[1], dir: 'right', module: data.modules[1], carried: false },
+        { ...starts[0], dir: 'right', module: data.modules[0], carried: false, small: false },
+        { ...starts[1], dir: 'right', module: data.modules[1], carried: false, small: false },
       ],
       boxes,
       benches,
+      doused: [],
+      broken: [],
+      lost: null,
     },
   };
 }

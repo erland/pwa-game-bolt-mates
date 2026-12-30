@@ -1,0 +1,14 @@
+{
+  "id": "06",
+  "name": "Brandvakten",
+  "hint": "Elden förstör en robot, men en trälåda kväver den. Kraftcellen tål ingen eld.",
+  "modules": ["none", "none"],
+  "rows": [
+    "##########",
+    "#1..#...*#",
+    "#.$.#....#",
+    "#...!.%..#",
+    "#2..#..+*#",
+    "##########"
+  ]
+}

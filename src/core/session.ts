@@ -20,7 +20,7 @@ export class Session {
   }
 
   get canUndo(): boolean {
-    return this.history.length > 0;
+    return this.history.length > 0 && !this.state.lost;
   }
 
   get moves(): number {
@@ -37,14 +37,17 @@ export class Session {
     return true;
   }
 
+  /** A destroyed robot cannot be undone: the level has to be played again. */
   undo(): void {
+    if (this.state.lost) return;
     this.state = this.history.pop() ?? this.state;
   }
 
-  /** Restarting is itself undoable, so a stray button press costs nothing. */
+  /** Restarting is itself undoable, so a stray button press costs nothing. Not after a loss. */
   restart(): void {
     if (!hasProgressed(this.initial, this.state)) return;
-    this.history.push(this.state);
+    if (this.state.lost) this.history = [];
+    else this.history.push(this.state);
     this.state = this.initial;
   }
 }

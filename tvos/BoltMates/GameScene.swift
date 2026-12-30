@@ -95,7 +95,29 @@ final class GameScene: SKScene {
             return
         }
         refresh()
-        if game.solved { showWinMenu() }
+        showOutcome()
+    }
+
+    private func showOutcome() {
+        if game.solved {
+            showWinMenu()
+        } else if let lost = game.lost {
+            showLostMenu(byFire: lost == "fire")
+        }
+    }
+
+    private func showLostMenu(byFire: Bool) {
+        let again: () -> Void = { [weak self] in
+            guard let self else { return }
+            self.game = self.core.restart()
+            self.closeMenu()
+            self.refresh()
+        }
+        open(MenuNode(
+            title: byFire ? "Roboten brann upp!" : "Lasern träffade!",
+            items: [MenuNode.Item(title: "Börja om", choose: again)],
+            footer: "", size: size, back: again
+        ))
     }
 
     private func handleInMenu(_ menu: MenuNode, _ action: InputAction) {

@@ -1,4 +1,4 @@
-import { DELTA, isDoorOpen, isExitOpen, isPressed, magnetTarget, tileAt } from '../core/rules';
+import { DELTA, isDoorOpen, isExitOpen, isPressed, kindAt, laserBeams, magnetTarget, tileAt } from '../core/rules';
 import type { Session } from '../core/session';
 import type { Module, Pos, Robot } from '../core/types';
 
@@ -32,7 +32,8 @@ export class Renderer {
       this.session = session;
       this.shown = { robots: state.robots.map((p) => ({ ...p })), boxes: state.boxes.map((p) => ({ ...p })) };
     }
-    this.glide(this.shown.robots, state.robots, dt);
+    // Ice does the same to robots.
+    this.glide(this.shown.robots, state.robots, dt, true);
     // A piston sends a box many tiles in a straight line, which should be seen.
     this.glide(this.shown.boxes, state.boxes, dt, true);
 
@@ -60,13 +61,66 @@ export class Renderer {
           this.rect(px, py, s, s * 0.18, '#4a5268');
           continue;
         }
-        if (tile.kind === 'pit') {
+        const kind = kindAt(board, state, { x, y });
+        if (kind === 'pit') {
           this.rect(px, py, s, s, '#07080b');
           this.rect(px, py, s, s * 0.14, '#1b1f2a');
           continue;
         }
         this.rect(px, py, s, s, '#232835');
         this.rect(px + 1, py + 1, s - 2, s - 2, '#272d3c');
+        const mid = { x: px + s / 2, y: py + s / 2 };
+        const circle = (r: number, color: string, width = 0) => {
+          ctx.beginPath();
+          ctx.arc(mid.x, mid.y, s * r, 0, Math.PI * 2);
+          if (width) {
+            ctx.strokeStyle = color;
+            ctx.lineWidth = s * width;
+            ctx.stroke();
+          } else {
+            ctx.fillStyle = color;
+            ctx.fill();
+          }
+        };
+        if (kind === 'fire') {
+          this.rect(px + 1, py + 1, s - 2, s - 2, '#5c1f14');
+          const flicker = Math.sin(now / 120 + x * 3 + y) * 0.04;
+          this.label('▲', mid.x - s * 0.18, mid.y + s * 0.1, s * (0.5 + flicker), '#ff6b35');
+          this.label('▲', mid.x + s * 0.18, mid.y + s * 0.1, s * (0.5 - flicker), '#ff6b35');
+          this.label('▲', mid.x, mid.y, s * (0.7 + flicker), '#ffc43d');
+        } else if (kind === 'ice') {
+          this.rect(px + 1, py + 1, s - 2, s - 2, '#9fcde6');
+          this.rect(px + s * 0.2, py + s * 0.25, s * 0.35, s * 0.07, '#e8f7ff');
+          this.rect(px + s * 0.45, py + s * 0.65, s * 0.35, s * 0.07, '#e8f7ff');
+        } else if (kind === 'crack') {
+          ctx.strokeStyle = '#8a93ab';
+          ctx.lineWidth = s * 0.05;
+          ctx.beginPath();
+          for (const [ax, ay, bx, by] of [[0.1, 0.3, 0.45, 0.5], [0.45, 0.5, 0.6, 0.15], [0.45, 0.5, 0.55, 0.9], [0.55, 0.65, 0.9, 0.55]]) {
+            ctx.moveTo(px + s * ax, py + s * ay);
+            ctx.lineTo(px + s * bx, py + s * by);
+          }
+          ctx.stroke();
+        } else if (kind === 'vent') {
+          this.rect(px, py, s, s, '#3b4254');
+          for (let k = 0; k < 3; k++) this.rect(px, py + s * (0.3 + k * 0.16), s, s * 0.08, '#0d0f14');
+        } else if (kind === 'shrinker') {
+          this.rect(px + s * 0.08, py + s * 0.08, s * 0.84, s * 0.84, '#6d3fa0');
+          this.label('⇲', mid.x, mid.y, s * 0.65, '#f0dcff');
+        } else if (kind === 'teleport') {
+          circle(0.38, '#35d0ff', 0.07);
+          circle(0.22 + Math.sin(now / 260) * 0.03, '#35d0ff', 0.05);
+          circle(0.08, '#d8f6ff');
+        } else if (kind === 'sensor' && tile.kind === 'sensor') {
+          this.rect(px + s * 0.1, py + s * 0.1, s * 0.8, s * 0.8, ROBOT_COLORS[tile.robot]);
+          this.rect(px + s * 0.2, py + s * 0.2, s * 0.6, s * 0.6, '#272d3c');
+          this.label('D', mid.x, mid.y, s * 0.42, DOOR_COLORS.d);
+        } else if (tile.kind === 'emitter') {
+          const d = DELTA[tile.dir];
+          this.rect(px, py, s, s, '#3b4254');
+          circle(0.26, '#14171f');
+          this.rect(mid.x + d.x * s * 0.3 - s * 0.12, mid.y + d.y * s * 0.3 - s * 0.12, s * 0.24, s * 0.24, '#ff3b3b');
+        }
         if (tile.kind === 'exit') {
           const open = isExitOpen(board, state);
           this.rect(px + s * 0.1, py + s * 0.1, s * 0.8, s * 0.8, open ? '#1f5c3a' : '#3a3f4d');
@@ -136,6 +190,14 @@ export class Renderer {
       ctx.setLineDash([]);
     });
 
+    for (const beam of laserBeams(board, state)) {
+      const thick = s * (0.12 + Math.sin(now / 60) * 0.02);
+      if (beam.horizontal) this.rect(beam.x * s, (beam.y + 0.5) * s - thick / 2, s, thick, 'rgba(255, 59, 59, 0.85)');
+      else this.rect((beam.x + 0.5) * s - thick / 2, beam.y * s, thick, s, 'rgba(255, 59, 59, 0.85)');
+    }
+
+    // A crate burnt up in a fire takes its drawn position with it.
+    this.shown.boxes.length = state.boxes.length;
     for (const [i, box] of this.shown.boxes.entries()) {
       if (state.boxes[i].cell) {
         this.cell(box, s, tileAt(board, state.boxes[i]).kind === 'socket');
@@ -144,8 +206,9 @@ export class Renderer {
       const px = box.x * s + s * 0.1;
       const py = box.y * s + s * 0.1;
       const b = s * 0.8;
-      this.rect(px, py, b, b, '#a9713d');
-      ctx.strokeStyle = '#6e4522';
+      const glass = state.boxes[i].glass;
+      this.rect(px, py, b, b, glass ? 'rgba(190, 235, 255, 0.3)' : '#a9713d');
+      ctx.strokeStyle = glass ? '#d8f6ff' : '#6e4522';
       ctx.lineWidth = s * 0.07;
       ctx.strokeRect(px + s * 0.04, py + s * 0.04, b - s * 0.08, b - s * 0.08);
       ctx.beginPath();
@@ -159,7 +222,7 @@ export class Renderer {
       .sort(([, a], [, b]) => Number(a.carried) - Number(b.carried))
       .forEach(([i, robot]) => {
         const at = this.shown.robots[i];
-        const scale = robot.carried ? 0.5 : 1;
+        const scale = robot.carried ? 0.5 : robot.small ? 0.6 : 1;
         ctx.save();
         ctx.translate((at.x + 0.5) * s, (at.y + (robot.carried ? 0.22 : 0.5)) * s);
         ctx.scale(scale, scale);
@@ -196,6 +259,8 @@ export class Renderer {
   }
 
   private glide(shown: Pos[], target: Pos[], dt: number, slides = false): void {
+    // Undo can bring back a box that had burnt up.
+    for (let i = shown.length; i < target.length; i++) shown[i] = { x: target[i].x, y: target[i].y };
     const max = dt / 90; // tiles per frame
     target.forEach((t, i) => {
       const p = shown[i];

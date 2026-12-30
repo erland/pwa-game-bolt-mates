@@ -10,6 +10,10 @@ struct GameView: Decodable {
     let tiles: [Tile]
     let robots: [Robot]
     let boxes: [Box]
+    /// Tiles that laser light reaches right now.
+    let beams: [Beam]
+    /// "fire" or "laser" when a robot has been destroyed.
+    let lost: String?
     let solved: Bool
     let canUndo: Bool
 }
@@ -22,9 +26,14 @@ struct Tile: Decodable {
     let active: Bool?
     /// The module lying on a workbench.
     let module: String?
+    /// Which way a laser points.
+    let dir: Direction?
+    /// The robot that a laser plate reacts to.
+    let robot: Int?
 
     enum Kind: String, Decodable {
         case void, wall, floor, pit, exit, socket, tube, hurdle, bench, button, door
+        case fire, ice, crack, vent, shrinker, teleport, emitter, sensor
     }
 }
 
@@ -33,11 +42,18 @@ struct GridPoint: Decodable, Equatable {
     let y: Int
 }
 
+struct Beam: Decodable {
+    let x: Int
+    let y: Int
+    let horizontal: Bool
+}
+
 /// A crate, or a power cell.
 struct Box: Decodable {
     let x: Int
     let y: Int
     let cell: Bool
+    let glass: Bool
 
     var position: GridPoint { GridPoint(x: x, y: y) }
 }
@@ -64,6 +80,7 @@ struct Robot: Decodable {
     let magnetDistance: Int?
     /// On the other robot's back.
     let carried: Bool
+    let small: Bool
 
     var position: GridPoint { GridPoint(x: x, y: y) }
 }

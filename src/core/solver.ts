@@ -10,11 +10,15 @@ const DIRS: Dir[] = ['up', 'down', 'left', 'right'];
 const COMMANDS: Command[] = [...DIRS.map((dir): Command => ({ type: 'move', dir })), { type: 'action' }];
 
 const key = (s: State): string =>
-  s.robots.map((r) => `${r.x},${r.y},${r.dir},${r.module},${r.carried}`).join(';') +
+  s.robots.map((r) => `${r.x},${r.y},${r.dir},${r.module},${r.carried},${r.small}`).join(';') +
   '|' +
-  s.boxes.map((b) => `${b.x},${b.y}${b.cell ? 'c' : ''}`).sort().join(';') +
+  s.boxes.map((b) => `${b.x},${b.y}${b.cell ? 'c' : ''}${b.glass ? 'g' : ''}`).sort().join(';') +
   '|' +
-  s.benches.map((b) => b.module).join(';');
+  s.benches.map((b) => b.module).join(';') +
+  '|' +
+  s.doused.join(',') +
+  '|' +
+  s.broken.join(',');
 
 /**
  * Breadth-first search for the shortest solution. Used by the tests to prove that levels are
@@ -41,7 +45,7 @@ export function solve(
       for (const command of COMMANDS) {
         const next = apply(board, state, robot, command);
         const step: Step = { robot, command };
-        if (next === state || !allow(state, next, step)) continue;
+        if (next === state || next.lost || !allow(state, next, step)) continue;
         const k = key(next);
         if (seen.has(k)) continue;
         seen.add(k);

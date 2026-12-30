@@ -4,6 +4,7 @@ import SpriteKit
 final class BoardNode: SKNode {
     private let tileLayer = SKNode()
     private let beamLayer = SKNode()
+    private let laserLayer = SKNode()
     private var robotNodes: [SKNode] = []
     private var boxNodes: [SKNode] = []
     private var shownLevel = -1
@@ -15,6 +16,8 @@ final class BoardNode: SKNode {
         addChild(tileLayer)
         beamLayer.zPosition = 1
         addChild(beamLayer)
+        laserLayer.zPosition = 1
+        addChild(laserLayer)
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -31,23 +34,28 @@ final class BoardNode: SKNode {
             robotNodes = view.robots.indices.map { _ in addPiece(z: 3) }
             boxNodes = view.boxes.indices.map { _ in addPiece(z: 2) }
         }
+        // A crate burns up in a fire, and undo brings it back.
+        let firstNewBox = isNewLevel ? 0 : boxNodes.count
+        while boxNodes.count > view.boxes.count { boxNodes.removeLast().removeFromParent() }
+        while boxNodes.count < view.boxes.count { boxNodes.append(addPiece(z: 2)) }
 
         drawTiles(view)
         drawBeams(view, active: active)
+        drawLasers(view)
 
         for (i, box) in view.boxes.enumerated() {
             if box.cell {
                 let tile = view.tiles[box.y * view.width + box.x]
                 drawCell(seated: tile.kind == .socket, in: boxNodes[i])
-            } else if isNewLevel {
-                drawBox(in: boxNodes[i])
+            } else {
+                drawBox(glass: box.glass, in: boxNodes[i])
             }
-            move(boxNodes[i], to: box.position, snap: isNewLevel, slides: true)
+            move(boxNodes[i], to: box.position, snap: i >= firstNewBox, slides: true)
         }
         for (i, robot) in view.robots.enumerated() {
             drawRobot(robot, number: i, active: active.contains(i), in: robotNodes[i])
             robotNodes[i].zPosition = robot.carried ? 4 : 3
-            move(robotNodes[i], to: robot.position, snap: isNewLevel)
+            move(robotNodes[i], to: robot.position, snap: isNewLevel, slides: true)
         }
     }
 
@@ -67,7 +75,7 @@ final class BoardNode: SKNode {
         )
     }
 
-    /// `slides`: a piston sends a box many tiles in a straight line, which should be seen.
+    /// `slides`: pistons and ice send things many tiles in a straight line, which should be seen.
     private func move(_ node: SKNode, to p: GridPoint, snap: Bool, slides: Bool = false) {
         let target = point(p)
         node.removeAllActions()
@@ -114,7 +122,8 @@ final class BoardNode: SKNode {
             case .pit:
                 node.addChild(square(s, Palette.pit))
                 node.addChild(bar(s, s * 0.14, Palette.pitEdge, y: s * 0.43))
-            case .floor, .exit, .socket, .hurdle, .bench, .button, .door:
+            case .floor, .exit, .socket, .hurdle, .bench, .button, .door,
+                 .fire, .ice, .crack, .vent, .shrinker, .teleport, .emitter, .sensor:
                 node.addChild(square(s, Palette.floorEdge))
                 node.addChild(square(s - 2, Palette.floor))
             }
@@ -122,6 +131,63 @@ final class BoardNode: SKNode {
             let id = tile.id ?? ""
             let active = tile.active ?? false
             switch tile.kind {
+            case .fire:
+                node.addChild(square(s - 2, Palette.fireBed))
+                for (x, size, color) in [(-0.18, 0.5, Palette.fire), (0.18, 0.5, Palette.fire), (0.0, 0.7, Palette.flame)] {
+                    let flame = label("▲", size: s * size, color: color)
+                    flame.position = CGPoint(x: s * x, y: size > 0.6 ? 0 : -s * 0.1)
+                    flame.run(.repeatForever(.sequence([.scaleY(to: 1.12, duration: 0.25), .scaleY(to: 0.92, duration: 0.25)])))
+                    node.addChild(flame)
+                }
+            case .ice:
+                node.addChild(square(s - 2, Palette.ice))
+                for (x, y) in [(-0.12, 0.22), (0.12, -0.18)] {
+                    let shine = bar(s * 0.35, s * 0.07, Palette.frost, y: s * y)
+                    shine.position.x = s * x
+                    node.addChild(shine)
+                }
+            case .crack:
+                let path = CGMutablePath()
+                for (ax, ay, bx, by) in [(-0.4, 0.2, -0.05, 0.0), (-0.05, 0.0, 0.1, 0.35),
+                                         (-0.05, 0.0, 0.05, -0.4), (0.05, -0.15, 0.4, -0.05)] {
+                    path.move(to: CGPoint(x: s * ax, y: s * ay))
+                    path.addLine(to: CGPoint(x: s * bx, y: s * by))
+                }
+                let lines = SKShapeNode(path: path)
+                lines.strokeColor = Palette.crack
+                lines.lineWidth = s * 0.05
+                node.addChild(lines)
+            case .vent:
+                node.addChild(square(s, Palette.wall))
+                for y in [0.16, 0.0, -0.16] {
+                    node.addChild(bar(s, s * 0.08, Palette.pit, y: s * y))
+                }
+            case .shrinker:
+                node.addChild(square(s * 0.84, Palette.shrinker))
+                node.addChild(label("⇲", size: s * 0.65, color: Palette.shrinkerMark))
+            case .teleport:
+                for (radius, width) in [(0.38, 0.07), (0.22, 0.05)] {
+                    let circle = SKShapeNode(circleOfRadius: s * radius)
+                    circle.strokeColor = Palette.teleport
+                    circle.lineWidth = s * width
+                    circle.run(.repeatForever(.sequence([.scale(to: 1.06, duration: 0.6), .scale(to: 0.94, duration: 0.6)])))
+                    node.addChild(circle)
+                }
+            case .sensor:
+                node.addChild(square(s * 0.8, Palette.robots[tile.robot ?? 0]))
+                node.addChild(square(s * 0.6, Palette.floor))
+                node.addChild(label("D", size: s * 0.42, color: Palette.door("d")))
+            case .emitter:
+                node.addChild(square(s, Palette.wall))
+                let lens = SKShapeNode(circleOfRadius: s * 0.26)
+                lens.fillColor = Palette.ink
+                lens.strokeColor = .clear
+                node.addChild(lens)
+                if let delta = tile.dir?.delta {
+                    let nozzle = square(s * 0.24, Palette.laser)
+                    nozzle.position = CGPoint(x: CGFloat(delta.x) * s * 0.3, y: CGFloat(-delta.y) * s * 0.3)
+                    node.addChild(nozzle)
+                }
             case .hurdle:
                 // A low striped bar across the way through.
                 let across = view.tiles[i - 1].kind != .wall
@@ -188,16 +254,27 @@ final class BoardNode: SKNode {
         }
     }
 
-    private func drawBox(in node: SKNode) {
+    private func drawLasers(_ view: GameView) {
+        laserLayer.removeAllChildren()
+        for beam in view.beams {
+            let thick = side * 0.12
+            let size = beam.horizontal ? CGSize(width: side, height: thick) : CGSize(width: thick, height: side)
+            let node = SKSpriteNode(color: Palette.laser.withAlphaComponent(0.85), size: size)
+            node.position = point(GridPoint(x: beam.x, y: beam.y))
+            laserLayer.addChild(node)
+        }
+    }
+
+    private func drawBox(glass: Bool, in node: SKNode) {
         node.removeAllChildren()
         let b = side * 0.8
-        node.addChild(square(b, Palette.box))
+        node.addChild(square(b, glass ? Palette.glass.withAlphaComponent(0.3) : Palette.box))
         let path = CGMutablePath()
         path.addRect(CGRect(x: -b * 0.45, y: -b * 0.45, width: b * 0.9, height: b * 0.9))
         path.move(to: CGPoint(x: -b * 0.4, y: b * 0.4))
         path.addLine(to: CGPoint(x: b * 0.4, y: -b * 0.4))
         let lines = SKShapeNode(path: path)
-        lines.strokeColor = Palette.boxEdge
+        lines.strokeColor = glass ? Palette.glass : Palette.boxEdge
         lines.lineWidth = side * 0.07
         node.addChild(lines)
     }
@@ -227,7 +304,7 @@ final class BoardNode: SKNode {
         let s = side
         // A carried robot is small and sits on top of its carrier.
         let node = SKNode()
-        node.setScale(robot.carried ? 0.5 : 1)
+        node.setScale(robot.carried ? 0.5 : robot.small ? 0.6 : 1)
         node.position.y = robot.carried ? s * 0.28 : 0
         container.addChild(node)
         if active {

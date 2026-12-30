@@ -1,0 +1,13 @@
+{
+  "id": "11",
+  "name": "Sprickorna",
+  "hint": "Sprucket golv rasar när något tungt har passerat. En liten robot väger nästan inget.",
+  "modules": ["none", "none"],
+  "rows": [
+    "###########",
+    "#1...#...*#",
+    "#..%.x..+.#",
+    "#2.m.#...*#",
+    "###########"
+  ]
+}

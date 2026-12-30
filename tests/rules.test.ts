@@ -60,7 +60,7 @@ describe('power cells', () => {
     expect(isExitOpen(open.board, open.state)).toBe(false);
     open.command(0, right);
     expect(isExitOpen(open.board, open.state)).toBe(true);
-    expect(open.state.boxes[0]).toEqual({ x: 2, y: 0, cell: true });
+    expect(open.state.boxes[0]).toMatchObject({ x: 2, y: 0, cell: true });
     open.undo();
     expect(isExitOpen(open.board, open.state)).toBe(false);
   });
@@ -91,7 +91,7 @@ describe('power cells', () => {
   it('can be pulled by the magnet', () => {
     const s = new Session(level(['1.%', '2.+'], 'magnet'));
     s.command(0, action);
-    expect(s.state.boxes[0]).toEqual({ x: 1, y: 0, cell: true });
+    expect(s.state.boxes[0]).toMatchObject({ x: 1, y: 0, cell: true });
   });
 
   it('needs one socket per cell', () => {
@@ -197,6 +197,110 @@ describe('workbench', () => {
 
   it('needs a module per bench', () => {
     expect(() => new Session(level(['1&', '2.']))).toThrow(/bench/);
+  });
+});
+
+const down = { type: 'move', dir: 'down' } as const;
+
+describe('fire', () => {
+  it('destroys a robot, and the level has to be restarted', () => {
+    const s = new Session(level(['1!.', '2..']));
+    s.command(0, right);
+    expect(s.state.lost).toBe('fire');
+    expect(s.command(1, right)).toBe(false);
+    expect(s.canUndo).toBe(false);
+    s.undo();
+    expect(s.state.lost).toBe('fire');
+    s.restart();
+    expect(s.state.lost).toBeNull();
+    expect(s.canUndo).toBe(false);
+  });
+
+  it('is smothered by a crate but never takes a cell', () => {
+    const s = new Session(level(['1$!.', '2...']));
+    s.command(0, right);
+    expect(s.state.boxes).toHaveLength(0);
+    s.command(0, right);
+    expect(s.state.lost).toBeNull();
+    s.undo();
+    s.undo();
+    expect(s.state.boxes).toHaveLength(1);
+
+    const cell = new Session(level(['1%!+', '2...']));
+    cell.command(0, right);
+    expect(cell.state.boxes).toHaveLength(1);
+    expect(cell.moves).toBe(0);
+  });
+});
+
+describe('ice', () => {
+  it('slides robots and pushed boxes until something is in the way', () => {
+    const s = new Session(level(['1---.', '2....']));
+    s.command(0, right);
+    expect(s.state.robots[0].x).toBe(4);
+
+    const push = new Session(level(['1$--#', '2....']));
+    push.command(0, right);
+    expect(push.state.boxes[0].x).toBe(3);
+    expect(push.state.robots[0].x).toBe(1);
+  });
+});
+
+describe('laser', () => {
+  it('burns a robot in the beam while the plate is held', () => {
+    const lit = new Session(level(['>2..', '1...', '3...']));
+    lit.command(0, down);
+    expect(lit.state.lost).toBe('laser');
+  });
+
+  it('is stopped by a crate but not by glass', () => {
+    for (const [crate, lost] of [['$', null], ['G', 'laser']] as const) {
+      const s = new Session(level([`>${crate}2.`, '1...', '3...']));
+      s.command(0, down);
+      expect(s.state.lost).toBe(lost);
+    }
+  });
+});
+
+describe('shrinking machine', () => {
+  it('lets a small robot through a vent but not push, and undoes its work', () => {
+    const s = new Session(level(['1m:$.m', '2.....']));
+    s.command(0, right);
+    expect(s.state.robots[0].small).toBe(true);
+    s.command(0, right);
+    s.command(0, right); // too weak to push
+    expect(s.state.boxes[0].x).toBe(3);
+    expect(s.state.robots[0].x).toBe(2);
+    s.undo();
+    s.undo();
+    expect(s.state.robots[0].small).toBe(false);
+  });
+});
+
+describe('teleport', () => {
+  it('moves robots and boxes to the other pad when it is free', () => {
+    const s = new Session(level(['1o..o.', '2.....']));
+    s.command(0, right);
+    expect(s.state.robots[0].x).toBe(4);
+
+    const box = new Session(level(['1$o.o.', '2.....']));
+    box.command(0, right);
+    expect(box.state.boxes[0].x).toBe(4);
+    box.command(0, right); // the far pad is taken, so the robot stays on the near one
+    expect(box.state.robots[0].x).toBe(2);
+  });
+});
+
+describe('cracked floor', () => {
+  it('falls in after something heavy has left it', () => {
+    const s = new Session(level(['1x..', '2...']));
+    s.command(0, right);
+    s.command(0, right);
+    s.command(0, left);
+    expect(s.state.robots[0].x).toBe(2);
+    s.undo();
+    expect(s.state.robots[0].x).toBe(1);
+    expect(s.state.broken).toEqual([]);
   });
 });
 

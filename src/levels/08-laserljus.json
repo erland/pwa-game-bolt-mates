@@ -1,0 +1,15 @@
+{
+  "id": "08",
+  "name": "Laserljuset",
+  "hint": "Plattan öppnar dörr D men tänder lasern. Glas släpper igenom ljuset.",
+  "modules": ["none", "none"],
+  "rows": [
+    "###########",
+    "#2......###",
+    "#..G.$..###",
+    ">......D*##",
+    "###########",
+    "#1..3..*###",
+    "###########"
+  ]
+}

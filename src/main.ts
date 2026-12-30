@@ -177,6 +177,19 @@ function won(): void {
   });
 }
 
+function lost(): void {
+  const again = () => {
+    session.restart();
+    close();
+    refresh();
+  };
+  open({
+    title: session.state.lost === 'fire' ? 'Roboten brann upp!' : 'Lasern träffade!',
+    back: again,
+    buttons: [['Börja om', again]],
+  });
+}
+
 /** After the last level. The next visit to the title screen starts from the beginning. */
 function endScreen(): void {
   store.set('started', '0');
@@ -230,6 +243,7 @@ function handle(input: InputAction): void {
   }
   refresh();
   if (session.solved) won();
+  else if (session.state.lost) lost();
 }
 
 bindKeyboard(handle, coop, menuOpen);
