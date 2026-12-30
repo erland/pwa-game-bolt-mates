@@ -1,9 +1,32 @@
 name: tvOS
 
+# macOS runners are scarce, so only build when the app can have changed, and only once per change:
+# pull requests, main, or by hand.
 on:
   push:
+    branches: [main]
+    paths:
+      - 'tvos/**'
+      - 'src/core/**'
+      - 'src/levels/**'
+      - 'src/native/**'
+      - 'package*.json'
+      - 'vite.native.config.ts'
+      - '.github/workflows/tvos.yml'
   pull_request:
+    paths:
+      - 'tvos/**'
+      - 'src/core/**'
+      - 'src/levels/**'
+      - 'src/native/**'
+      - 'package*.json'
+      - 'vite.native.config.ts'
+      - '.github/workflows/tvos.yml'
   workflow_dispatch:
+
+concurrency:
+  group: tvos-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
