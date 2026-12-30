@@ -27,6 +27,11 @@ on:
       - 'src/core/types.ts'
       - '.github/workflows/tvos.yml'
   workflow_dispatch:
+    inputs:
+      log_screenshots:
+        description: Also print small screenshots in the log (base64)
+        type: boolean
+        default: false
 
 concurrency:
   group: tvos-${{ github.ref }}
@@ -60,7 +65,10 @@ jobs:
           xcrun simctl install "$UDID" build/Build/Products/Debug-appletvsimulator/BoltMates.app
           shoot() {
             name=$1; shift
-            xcrun simctl launch --terminate-running-process "$UDID" io.github.erland.boltmates "$@"
+            # Ending it first: launching straight over a running app often leaves the home screen.
+            xcrun simctl terminate "$UDID" io.github.erland.boltmates 2>/dev/null || true
+            sleep 2
+            xcrun simctl launch "$UDID" io.github.erland.boltmates "$@"
             sleep 8
             xcrun simctl io "$UDID" screenshot "screenshots/$name.png"
           }
@@ -69,6 +77,20 @@ jobs:
             shoot "level-$((level + 1))" -level $level
           done
           shoot end -screen end
+          # A crash would explain a screenshot without the game in it.
+          if ls ~/Library/Logs/DiagnosticReports/BoltMates* >/dev/null 2>&1; then
+            head -60 ~/Library/Logs/DiagnosticReports/BoltMates*
+            echo "::error::BoltMates crashed while taking screenshots"
+            exit 1
+          fi
+      # For when the artifact cannot be downloaded: the log can always be read.
+      - name: Screenshots in the log
+        if: inputs.log_screenshots
+        run: |
+          for f in screenshots/*.png; do
+            sips -Z 800 -s format jpeg -s formatOptions 60 "$f" --out small.jpg >/dev/null
+            echo "SCREENSHOT $(basename "$f" .png) $(base64 -i small.jpg | tr -d '\n')"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: screenshots

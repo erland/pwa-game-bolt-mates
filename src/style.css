@@ -5,8 +5,8 @@ html, body {
   height: 100%;
   overflow: hidden;
   overscroll-behavior: none;
-  background: #14171f;
-  color: #e8eaf0;
+  background: #241a16;
+  color: #fff1d6;
   font-family: system-ui, sans-serif;
   -webkit-user-select: none;
   user-select: none;
@@ -16,8 +16,8 @@ html, body {
 button {
   font: inherit;
   color: inherit;
-  background: #2b3142;
-  border: 2px solid #444c63;
+  background: #4a342a;
+  border: 2px solid #7a5a48;
   border-radius: 10px;
   padding: 8px 12px;
   cursor: pointer;
@@ -37,7 +37,7 @@ button:disabled { opacity: 0.4; cursor: default; }
 header { grid-area: header; display: flex; gap: 8px; align-items: center; padding: 8px; }
 h1 { flex: 1; margin: 0; font-size: 1.05rem; text-align: center; }
 #board { grid-area: board; width: 100%; height: 100%; min-height: 0; touch-action: none; }
-#hint { grid-area: hint; margin: 0; padding: 8px 12px; text-align: center; color: #aab1c5; }
+#hint { grid-area: hint; margin: 0; padding: 8px 12px; text-align: center; color: #cbb3a0; }
 
 /* On-screen controls, only on touch devices */
 .pad { display: none; }
@@ -57,7 +57,7 @@ h1 { flex: 1; margin: 0; font-size: 1.05rem; text-align: center; }
 .round { width: 84px; min-height: 64px; border-radius: 32px; }
 [data-players='2'] .solo { display: none; }
 .p1 button { border-color: #ff9f43; }
-[data-players='1'] .p1 button { border-color: #444c63; }
+[data-players='1'] .p1 button { border-color: #7a5a48; }
 .p2 button { border-color: #4dd4c6; }
 
 /* Portrait */
@@ -100,43 +100,30 @@ h1 { flex: 1; margin: 0; font-size: 1.05rem; text-align: center; }
   inset: 0;
   display: grid;
   place-items: center;
-  background: rgb(10 12 18 / 0.8);
+  background: rgb(24 14 10 / 0.85);
   padding: 16px;
   overflow: auto;
 }
 #overlay[hidden] { display: none; }
-#overlay.full { background: #14171f; }
+#overlay.full { background: #241a16; }
 
 /* The two robots on the title and end screens */
 .bots { display: flex; justify-content: center; gap: 24px; padding-top: 8px; }
 .bots span {
-  position: relative;
-  width: 56px;
-  height: 56px;
-  border-radius: 14px;
-  background: #ff9f43;
+  width: 72px;
+  height: 72px;
+  background: url('../art/robot-1-full.svg') center / contain no-repeat;
   animation: bob 1.4s ease-in-out infinite alternate;
+  /* Looking at each other. */
+  rotate: -90deg;
 }
-.bots span:last-child { background: #4dd4c6; animation-delay: -0.7s; }
-/* Eyes, looking at each other. */
-.bots span::before {
-  content: '';
-  position: absolute;
-  top: 14px;
-  right: 10px;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: #14171f;
-  box-shadow: 0 18px #14171f;
-}
-.bots span:last-child::before { right: auto; left: 10px; }
-@keyframes bob { to { transform: translateY(-8px); } }
+.bots span:last-child { background-image: url('../art/robot-2-full.svg'); animation-delay: -0.7s; rotate: 90deg; }
+@keyframes bob { to { translate: 0 -8px; } }
 @media (prefers-reduced-motion: reduce) { .bots span { animation: none; } }
 /* A landscape phone has little height to spare. */
 @media (max-height: 420px) { .bots { zoom: 0.6; } }
 .panel { display: grid; gap: 10px; min-width: min(320px, 100%); text-align: center; }
 .panel h2 { margin: 0 0 6px; }
-.panel p { margin: 0; max-width: 320px; justify-self: center; color: #aab1c5; }
+.panel p { margin: 0; max-width: 320px; justify-self: center; color: #cbb3a0; }
 /* The other buttons take over touches; menu buttons must let a drag scroll the menu. */
 .panel button { padding: 12px; touch-action: pan-y; }

@@ -1,3 +1,4 @@
+import SpriteKit
 import XCTest
 @testable import BoltMates
 
@@ -24,6 +25,24 @@ final class GameCoreTests: XCTestCase {
                 }
             }
             XCTAssertTrue(view.solved, "Level \(level + 1)")
+        }
+    }
+
+    /// Every drawing a level needs, along its whole solution, is in the app (a missing one asserts).
+    func testDrawsEveryLevel() throws {
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "solutions", withExtension: "json"))
+        let solutions = try JSONDecoder().decode([String].self, from: Data(contentsOf: url))
+        let core = GameCore(bundle: Bundle(for: GameScene.self))
+        let moves: [Character: Direction] = ["u": .up, "d": .down, "l": .left, "r": .right]
+        let board = BoardNode()
+        let size = CGSize(width: 1720, height: 780)
+        for (level, solution) in solutions.enumerated() {
+            board.show(core.load(level: level), active: [0, 1], fitting: size)
+            for step in solution.split(separator: " ") {
+                let robot = step.first!.wholeNumberValue!
+                let view = moves[step.last!].map { core.move(robot: robot, $0) } ?? core.use(robot: robot)
+                board.show(view, active: [robot], fitting: size)
+            }
         }
     }
 

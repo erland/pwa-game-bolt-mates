@@ -23,6 +23,7 @@ src/native/     bridge.ts: bryggan mot tvOS (kommandon in, ritbar bild som JSON 
 src/render/     webbens canvas-ritning
 src/input/      webbens tangentbord, handkontroll och touch -> gemensamma InputAction
 src/main.ts     webbens menyer och sammankoppling
+art/            spelets grafik, en SVG per bild, sedd rakt uppifrån (webben och tvOS)
 tvos/BoltMates/       Swift: SpriteKit och GameController
 tvos/BoltMatesTests/  tvOS-tester och solutions.json
 tests/          Vitest: regler, banor, brygga och core.js
@@ -36,6 +37,7 @@ npm run dev          # webbversionen lokalt
 npm test             # regler, banor, brygga och core.js
 npm run build        # typkontroll (tsc) + webbygge
 npm run build:core   # bygger tvos/BoltMates/Resources/core.js
+npm run build:art    # ritar art/*.svg till tvos/BoltMates/Art/*.png (kräver Playwright)
 ```
 
 Kör `npm test` och `npm run build` före commit.
@@ -46,6 +48,9 @@ Kör `npm test` och `npm run build` före commit.
 - Kärnan får inte använda webb- eller Node-API:er, eftersom den körs i JavaScriptCore.
 - **`core.js` är genererad och incheckad.** Redigera den aldrig för hand. Kör `npm run build:core`
   och checka in resultatet när `src/core`, `src/levels` eller `src/native` ändras. CI stoppar annars.
+- **PNG-filerna i `tvos/BoltMates/Art` är genererade.** Ändra SVG-filen i `art/`, kör
+  `npm run build:art` och checka in även `art/rendered.json`. Ett test säger till annars.
+- Webben och tvOS ska se likadana ut: ändras ritningen på ena stället ändras den även på det andra.
 - Modulknappen heter **Använd**. Ledtexter nämner aldrig knappar på en viss enhet.
 - Webbversionen ska gå att spela med enbart pekskärm.
 - tvOS ska gå att spela med handkontroll, och även med Siri-fjärrkontrollen.
@@ -71,8 +76,8 @@ Uppdatera alla dessa:
 - `src/core/solver.ts`: allt nytt tillstånd måste ingå i nyckeln, annars blir lösningarna fel
 - `hasProgressed` i `rules.ts`, så att ändringen går att ångra
 - `src/native/bridge.ts`
-- `src/render/renderer.ts`
-- `tvos/BoltMates/GameView.swift`, `BoardNode.swift` och `Palette.swift`
+- `art/` (ny bild) och `src/render/renderer.ts`
+- `tvos/BoltMates/GameView.swift` och `BoardNode.swift`
 - `tests/rules.test.ts` och `docs/design.md`
 
 ## tvOS och CI
@@ -82,6 +87,8 @@ Uppdatera alla dessa:
 - Swift kan inte byggas på Linux. Verifiera med workflowet **tvOS**: det körs vid pull requests
   och `main` när Swift-sidan har ändrats, vid taggar `v*` och för hand (`workflow_dispatch`).
   En ren bana eller regeländring startar det inte automatiskt.
+- Vill du se tvOS-grafiken utan Mac: starta workflowet med `log_screenshots`, så skrivs små
+  skärmbilder ut i loggen som `SCREENSHOT <namn> <base64 jpg>`.
 - GitHub saknar ibland lediga macOS-maskiner. Ett jobb utan körda steg säger inget om koden;
   kör om det. Maskintypen kan bytas med repovariabeln `MAC_RUNNER`.
 - Workflowet **Test and deploy** kör på Linux vid varje push och publicerar `main` till GitHub Pages.

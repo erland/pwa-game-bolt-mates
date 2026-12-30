@@ -110,6 +110,8 @@ Webben och tvOS har samma flöde:
 
 - En robot går en ruta och kan knuffa **en** låda om rutan bakom är ledig.
 - Går man mot något blockerat vänder sig roboten bara. Det räknas inte som ett drag.
+- En dörr mellan två väggar ritas som en skjutdörr. Kan den nås från fler håll ritas den som en
+  kloss som sjunker ner i golvet. Reglerna är desamma.
 - En knapp håller dörrarna med samma bokstav öppna så länge en robot eller låda står på den.
   En dörr stängs inte medan något står i den.
 - **Magnet:** drar första lådan rakt framför roboten en ruta närmare, även över en grop (`~`),

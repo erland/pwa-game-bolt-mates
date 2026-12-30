@@ -1,15 +1,14 @@
 import { DELTA, isDoorOpen, isExitOpen, isPressed, kindAt, laserBeams, magnetTarget, tileAt } from '../core/rules';
 import type { Session } from '../core/session';
-import type { Module, Pos, Robot } from '../core/types';
+import type { Pos, Robot } from '../core/types';
+import { sprite } from './sprites';
 
-export const ROBOT_COLORS = ['#ff9f43', '#4dd4c6'];
-const CELL_COLOR = '#9be564';
-const BADGES: Partial<Record<Module, [string, string]>> = {
-  magnet: ['U', '#ff5a5a'],
-  piston: ['»', '#7db8ff'],
-  lift: ['⇧', '#ffe066'],
-};
-const DOOR_COLORS: Record<string, string> = { a: '#e8c547', b: '#c084fc', c: '#60a5fa', d: '#f472b6' };
+
+/** How far a drawing that faces down has to turn to face each way. */
+const HEADINGS = { down: 0, left: Math.PI / 2, up: Math.PI, right: -Math.PI / 2 };
+
+/** Narrow enough to roll through an open door without touching its posts. */
+const ROBOT_SIZE = 0.82;
 
 export class Renderer {
   private readonly ctx: CanvasRenderingContext2D;
@@ -17,6 +16,15 @@ export class Renderer {
   private shown: { robots: Pos[]; boxes: Pos[] } = { robots: [], boxes: [] };
   private session: Session | null = null;
   private last = 0;
+  /** The way each robot is drawn facing, in radians; it turns towards the real direction. */
+  private headings: number[] = [];
+  /** How far each robot's left and right tread have rolled, in animation frames. */
+  private treads: [number, number][] = [];
+  /** How far each door has slid open, 0 to 1, by tile. */
+  private doors = new Map<string, number>();
+  private frameTime = 0;
+  /** Puffs of dust behind robots that are rolling. */
+  private dust: { x: number; y: number; born: number }[] = [];
   /** Where the board was last drawn inside the canvas, in CSS pixels. */
   private layout = { x: 0, y: 0, size: 0 };
 
@@ -27,10 +35,15 @@ export class Renderer {
   draw(session: Session, activeRobots: number[], now: number): void {
     const dt = Math.min(now - this.last, 50);
     this.last = now;
+    this.frameTime = dt;
     const { board, state } = session;
     if (session !== this.session) {
       this.session = session;
       this.shown = { robots: state.robots.map((p) => ({ ...p })), boxes: state.boxes.map((p) => ({ ...p })) };
+      this.dust = [];
+      this.treads = state.robots.map(() => [0, 0]);
+      this.doors.clear();
+      this.headings = state.robots.map((r) => HEADINGS[r.dir]);
     }
     // Ice does the same to robots.
     this.glide(this.shown.robots, state.robots, dt, true);
@@ -57,119 +70,76 @@ export class Renderer {
         const py = y * s;
         if (tile.kind === 'void') continue;
         if (tile.kind === 'wall') {
-          this.rect(px, py, s, s, '#3b4254');
-          this.rect(px, py, s, s * 0.18, '#4a5268');
+          // The stone pattern covers two tiles each way.
+          const stone = sprite('wall');
+          if (stone) ctx.drawImage(stone, (x % 2) * 256, (y % 2) * 256, 256, 256, px, py, s, s);
+          // A light rim wherever the wall meets something other than wall.
+          for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
+            const next = tileAt(board, { x: x + dx, y: y + dy }).kind;
+            if (next === 'wall' || next === 'void') continue;
+            const t = s * 0.1;
+            this.rect(px + (dx > 0 ? s - t : 0), py + (dy > 0 ? s - t : 0), dx ? t : s, dy ? t : s, '#c9b29c');
+          }
+          // Fill in the notch where the rim turns a corner.
+          for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+            const solid = (ox: number, oy: number) => ['wall', 'void'].includes(tileAt(board, { x: x + ox, y: y + oy }).kind);
+            if (solid(dx, dy) || !solid(dx, 0) || !solid(0, dy)) continue;
+            this.rect(px + (dx > 0 ? s * 0.9 : 0), py + (dy > 0 ? s * 0.9 : 0), s * 0.1, s * 0.1, '#c9b29c');
+          }
           continue;
         }
         const kind = kindAt(board, state, { x, y });
         if (kind === 'pit') {
-          this.rect(px, py, s, s, '#07080b');
-          this.rect(px, py, s, s * 0.14, '#1b1f2a');
+          this.rect(px, py, s, s, '#1a0d08');
+          // The far edge of the drop is visible where the floor ends above.
+          if (kindAt(board, state, { x, y: y - 1 }) !== 'pit') this.rect(px, py, s, s * 0.22, '#4a2c1f');
           continue;
         }
-        this.rect(px, py, s, s, '#232835');
-        this.rect(px + 1, py + 1, s - 2, s - 2, '#272d3c');
+        this.image((x * 7 + y * 3) % 5 === 0 ? 'floor-2' : 'floor-1', px, py, s);
+        // Walls cast a short shadow onto the floor.
+        if (tileAt(board, { x, y: y - 1 }).kind === 'wall') this.rect(px, py, s, s * 0.1, 'rgba(40, 18, 8, 0.3)');
+        if (tileAt(board, { x: x - 1, y }).kind === 'wall') this.rect(px, py, s * 0.1, s, 'rgba(40, 18, 8, 0.3)');
         const mid = { x: px + s / 2, y: py + s / 2 };
-        const circle = (r: number, color: string, width = 0) => {
-          ctx.beginPath();
-          ctx.arc(mid.x, mid.y, s * r, 0, Math.PI * 2);
-          if (width) {
-            ctx.strokeStyle = color;
-            ctx.lineWidth = s * width;
-            ctx.stroke();
-          } else {
-            ctx.fillStyle = color;
-            ctx.fill();
-          }
-        };
+        const solid = (ox: number, oy: number) => tileAt(board, { x: x + ox, y: y + oy }).kind === 'wall';
         if (kind === 'fire') {
-          this.rect(px + 1, py + 1, s - 2, s - 2, '#5c1f14');
-          const flicker = Math.sin(now / 120 + x * 3 + y) * 0.04;
-          this.label('▲', mid.x - s * 0.18, mid.y + s * 0.1, s * (0.5 + flicker), '#ff6b35');
-          this.label('▲', mid.x + s * 0.18, mid.y + s * 0.1, s * (0.5 - flicker), '#ff6b35');
-          this.label('▲', mid.x, mid.y, s * (0.7 + flicker), '#ffc43d');
+          this.image(`fire-${Math.floor(now / 130 + x + y) % 3}`, px, py, s);
+          this.glow(mid.x, mid.y, s * 0.8, '255, 140, 40', 0.2 + Math.sin(now / 130 + x) * 0.07);
         } else if (kind === 'ice') {
-          this.rect(px + 1, py + 1, s - 2, s - 2, '#9fcde6');
-          this.rect(px + s * 0.2, py + s * 0.25, s * 0.35, s * 0.07, '#e8f7ff');
-          this.rect(px + s * 0.45, py + s * 0.65, s * 0.35, s * 0.07, '#e8f7ff');
+          this.image('ice', px, py, s);
         } else if (kind === 'crack') {
-          ctx.strokeStyle = '#8a93ab';
-          ctx.lineWidth = s * 0.05;
-          ctx.beginPath();
-          for (const [ax, ay, bx, by] of [[0.1, 0.3, 0.45, 0.5], [0.45, 0.5, 0.6, 0.15], [0.45, 0.5, 0.55, 0.9], [0.55, 0.65, 0.9, 0.55]]) {
-            ctx.moveTo(px + s * ax, py + s * ay);
-            ctx.lineTo(px + s * bx, py + s * by);
-          }
-          ctx.stroke();
+          this.image('crack', px, py, s);
         } else if (kind === 'vent') {
-          this.rect(px, py, s, s, '#3b4254');
-          for (let k = 0; k < 3; k++) this.rect(px, py + s * (0.3 + k * 0.16), s, s * 0.08, '#0d0f14');
+          this.image('vent', px, py, s);
         } else if (kind === 'shrinker') {
-          this.rect(px + s * 0.08, py + s * 0.08, s * 0.84, s * 0.84, '#6d3fa0');
-          this.label('⇲', mid.x, mid.y, s * 0.65, '#f0dcff');
+          this.image('shrinker', px, py, s);
         } else if (kind === 'teleport') {
-          circle(0.38, '#35d0ff', 0.07);
-          circle(0.22 + Math.sin(now / 260) * 0.03, '#35d0ff', 0.05);
-          circle(0.08, '#d8f6ff');
-        } else if (kind === 'sensor' && tile.kind === 'sensor') {
-          this.rect(px + s * 0.1, py + s * 0.1, s * 0.8, s * 0.8, ROBOT_COLORS[tile.robot]);
-          this.rect(px + s * 0.2, py + s * 0.2, s * 0.6, s * 0.6, '#272d3c');
-          this.label('D', mid.x, mid.y, s * 0.42, DOOR_COLORS.d);
+          this.image('teleport', px, py, s);
+          this.turned('teleport-swirl', mid.x, mid.y, s, now / 500);
+        } else if (tile.kind === 'sensor') {
+          this.image(`sensor-${tile.robot + 1}`, px, py, s);
         } else if (tile.kind === 'emitter') {
-          const d = DELTA[tile.dir];
-          this.rect(px, py, s, s, '#3b4254');
-          circle(0.26, '#14171f');
-          this.rect(mid.x + d.x * s * 0.3 - s * 0.12, mid.y + d.y * s * 0.3 - s * 0.12, s * 0.24, s * 0.24, '#ff3b3b');
-        }
-        if (tile.kind === 'exit') {
+          this.turned('emitter', mid.x, mid.y, s, Math.atan2(DELTA[tile.dir].y, DELTA[tile.dir].x));
+        } else if (tile.kind === 'exit') {
           const open = isExitOpen(board, state);
-          this.rect(px + s * 0.1, py + s * 0.1, s * 0.8, s * 0.8, open ? '#1f5c3a' : '#3a3f4d');
-          this.label('▲', px + s / 2, py + s / 2, s * 0.4, open ? '#7ee2a0' : '#6b7286');
+          this.image(open ? 'exit-on' : 'exit-off', px, py, s);
+          if (open) this.glow(mid.x, mid.y, s * 0.6, '150, 255, 140', 0.25 + Math.sin(now / 300) * 0.1);
         } else if (tile.kind === 'hurdle') {
-          // A low striped bar across the way through.
-          const across = tileAt(board, { x: x - 1, y }).kind !== 'wall';
-          for (let k = 0; k < 6; k++) {
-            const color = k % 2 ? '#14171f' : '#ffe066';
-            if (across) this.rect(px + s * 0.36, py + (s * k) / 6, s * 0.28, s / 6, color);
-            else this.rect(px + (s * k) / 6, py + s * 0.36, s / 6, s * 0.28, color);
-          }
+          // Turned a quarter when the way through runs up and down.
+          this.turned('hurdle', mid.x, mid.y, s, solid(-1, 0) && solid(1, 0) ? Math.PI / 2 : 0);
         } else if (tile.kind === 'bench') {
-          this.rect(px + s * 0.08, py + s * 0.08, s * 0.84, s * 0.84, '#5a4a7a');
+          this.image('bench', px, py, s);
           const lying = state.benches.find((b) => b.x === x && b.y === y)!.module;
-          const badge = BADGES[lying];
-          if (badge) this.label(badge[0], px + s / 2, py + s / 2, s * 0.6, badge[1]);
+          if (lying !== 'none') this.image(`module-${lying}`, px + s * 0.22, py + s * 0.22, s * 0.56);
         } else if (tile.kind === 'tube') {
           const flat = ['tube', 'socket'].includes(tileAt(board, { x: x - 1, y }).kind) ||
             ['tube', 'socket'].includes(tileAt(board, { x: x + 1, y }).kind);
-          this.rect(px, py, s, s, '#141821');
-          for (const edge of [0.08, 0.8]) {
-            if (flat) this.rect(px, py + s * edge, s, s * 0.12, '#6b7a99');
-            else this.rect(px + s * edge, py, s * 0.12, s, '#6b7a99');
-          }
+          this.image(flat ? 'tube-h' : 'tube-v', px, py, s);
         } else if (tile.kind === 'socket') {
-          ctx.strokeStyle = CELL_COLOR;
-          ctx.lineWidth = s * 0.07;
-          ctx.strokeRect(px + s * 0.1, py + s * 0.1, s * 0.8, s * 0.8);
-          this.label('+', px + s / 2, py + s / 2, s * 0.5, CELL_COLOR);
+          this.image('socket', px, py, s);
         } else if (tile.kind === 'button') {
-          const pressed = isPressed(board, state, tile.id);
-          ctx.beginPath();
-          ctx.arc(px + s / 2, py + s / 2, s * (pressed ? 0.3 : 0.36), 0, Math.PI * 2);
-          ctx.fillStyle = DOOR_COLORS[tile.id];
-          ctx.fill();
-          this.label(tile.id.toUpperCase(), px + s / 2, py + s / 2, s * 0.34, '#14171f');
+          this.image(`button-${tile.id}${isPressed(board, state, tile.id) ? '-down' : ''}`, px, py, s);
         } else if (tile.kind === 'door') {
-          const color = DOOR_COLORS[tile.id];
-          if (isDoorOpen(board, state, { x, y })) {
-            ctx.strokeStyle = color;
-            ctx.lineWidth = s * 0.06;
-            ctx.setLineDash([s * 0.12, s * 0.1]);
-            ctx.strokeRect(px + s * 0.08, py + s * 0.08, s * 0.84, s * 0.84);
-            ctx.setLineDash([]);
-          } else {
-            this.rect(px + s * 0.04, py + s * 0.04, s * 0.92, s * 0.92, color);
-            this.label(tile.id.toUpperCase(), px + s / 2, py + s / 2, s * 0.5, '#14171f');
-          }
+          this.door(board, tile.id, x, y, s, isDoorOpen(board, state, { x, y }));
         }
       }
     }
@@ -190,54 +160,133 @@ export class Renderer {
       ctx.setLineDash([]);
     });
 
+    // A red beam with a hot core.
     for (const beam of laserBeams(board, state)) {
-      const thick = s * (0.12 + Math.sin(now / 60) * 0.02);
-      if (beam.horizontal) this.rect(beam.x * s, (beam.y + 0.5) * s - thick / 2, s, thick, 'rgba(255, 59, 59, 0.85)');
-      else this.rect((beam.x + 0.5) * s - thick / 2, beam.y * s, thick, s, 'rgba(255, 59, 59, 0.85)');
+      for (const [width, color] of [[0.16 + Math.sin(now / 60) * 0.025, 'rgba(255, 59, 59, 0.75)'], [0.05, '#ffe3e3']] as const) {
+        const thick = s * width;
+        if (beam.horizontal) this.rect(beam.x * s, (beam.y + 0.5) * s - thick / 2, s, thick, color);
+        else this.rect((beam.x + 0.5) * s - thick / 2, beam.y * s, thick, s, color);
+      }
     }
 
     // A crate burnt up in a fire takes its drawn position with it.
     this.shown.boxes.length = state.boxes.length;
     for (const [i, box] of this.shown.boxes.entries()) {
+      const px = box.x * s;
+      const py = box.y * s;
       if (state.boxes[i].cell) {
-        this.cell(box, s, tileAt(board, state.boxes[i]).kind === 'socket');
-        continue;
+        const seated = tileAt(board, state.boxes[i]).kind === 'socket';
+        if (seated) this.glow((box.x + 0.5) * s, (box.y + 0.5) * s, s * 0.7, '180, 255, 120', 0.3 + Math.sin(now / 250) * 0.12);
+        this.image(seated ? 'cell-lit' : 'cell', px + s * 0.05, py, s * 0.9);
+      } else if (state.boxes[i].glass) {
+        this.image('glass', px + s * 0.04, py + s * 0.03, s * 0.92);
+      } else {
+        this.image('crate', px + s * 0.04, py + s * 0.03, s * 0.92);
       }
-      const px = box.x * s + s * 0.1;
-      const py = box.y * s + s * 0.1;
-      const b = s * 0.8;
-      const glass = state.boxes[i].glass;
-      this.rect(px, py, b, b, glass ? 'rgba(190, 235, 255, 0.3)' : '#a9713d');
-      ctx.strokeStyle = glass ? '#d8f6ff' : '#6e4522';
-      ctx.lineWidth = s * 0.07;
-      ctx.strokeRect(px + s * 0.04, py + s * 0.04, b - s * 0.08, b - s * 0.08);
-      ctx.beginPath();
-      ctx.moveTo(px + s * 0.08, py + s * 0.08);
-      ctx.lineTo(px + b - s * 0.08, py + b - s * 0.08);
-      ctx.stroke();
     }
 
-    // A carried robot is drawn last, small and on top of its carrier.
+    this.drawDust(s, now);
+
+    // A carried robot is drawn last, small and on top of its carrier; otherwise the lower one is in front.
     [...state.robots.entries()]
-      .sort(([, a], [, b]) => Number(a.carried) - Number(b.carried))
+      .sort(([, a], [, b]) => Number(a.carried) - Number(b.carried) || a.y - b.y)
       .forEach(([i, robot]) => {
         const at = this.shown.robots[i];
-        const scale = robot.carried ? 0.5 : robot.small ? 0.6 : 1;
+        const moving = !robot.carried && (at.x !== robot.x || at.y !== robot.y);
+        if (moving && now - (this.dust.at(-1)?.born ?? 0) > 60) this.dust.push({ x: at.x, y: at.y, born: now });
+        // Turn the shortest way round.
+        const turn = Math.atan2(Math.sin(HEADINGS[robot.dir] - this.headings[i]), Math.cos(HEADINGS[robot.dir] - this.headings[i]));
+        this.headings[i] += Math.sign(turn) * Math.min(Math.abs(turn), dt / 110);
+        const scale = ROBOT_SIZE * (robot.carried ? 0.55 : robot.small ? 0.65 : 1);
         ctx.save();
-        ctx.translate((at.x + 0.5) * s, (at.y + (robot.carried ? 0.22 : 0.5)) * s);
+        ctx.translate((at.x + 0.5) * s, (at.y + (robot.carried ? 0.15 : 0.5)) * s);
         ctx.scale(scale, scale);
-        this.robot(robot, i, s, activeRobots.includes(i), now);
+        // Rolling drives both treads the same way; turning drives them against each other.
+        const spin = Math.abs(turn) > 0.05 ? Math.sign(turn) : 0;
+        const roll = moving ? 1 : 0;
+        this.treads[i] = [this.treads[i][0] + (dt / 45) * (spin || roll), this.treads[i][1] + (dt / 45) * (spin ? -spin : roll)];
+        this.robot(robot, i, this.headings[i], s, activeRobots.includes(i), now, moving);
         ctx.restore();
       });
   }
 
-  /** A battery: dim while loose, lit once it sits in a socket. */
-  private cell(at: Pos, s: number, seated: boolean): void {
-    const x = at.x * s;
-    const y = at.y * s;
-    this.rect(x + s * 0.4, y + s * 0.12, s * 0.2, s * 0.1, '#c9ced9');
-    this.rect(x + s * 0.25, y + s * 0.2, s * 0.5, s * 0.66, seated ? CELL_COLOR : '#3f6b4f');
-    this.label('⚡', x + s / 2, y + s * 0.53, s * 0.36, '#14171f');
+  /** In a passage, two leaves that slide into the posts at its ends; out in the open, a sinking block. */
+  private door(board: Session['board'], id: string, x: number, y: number, s: number, open: boolean): void {
+    const ctx = this.ctx;
+    const key = `${x},${y}`;
+    const goal = open ? 1 : 0;
+    const was = this.doors.get(key) ?? goal;
+    const now = was + Math.sign(goal - was) * Math.min(Math.abs(goal - was), this.frameTime / 220);
+    this.doors.set(key, now);
+    const px = x * s;
+    const py = y * s;
+    // Walls above and below mean that the passage runs sideways and the door stands upright.
+    const solid = (dx: number, dy: number) => tileAt(board, { x: x + dx, y: y + dy }).kind === 'wall';
+    const upright = solid(0, -1) && solid(0, 1);
+    if (!upright && !(solid(-1, 0) && solid(1, 0))) {
+      // Reachable from several sides: a block that sinks into the floor.
+      this.image(`door-${id}-sunk`, px, py, s);
+      if (now < 1) {
+        const size = s * (1 - now * 0.45);
+        ctx.globalAlpha = 1 - now;
+        this.image(`door-${id}-block`, px + (s - size) / 2, py + (s - size) / 2, size);
+        ctx.globalAlpha = 1;
+      }
+      return;
+    }
+    const way = upright ? 'v' : 'h';
+    const slide = now * s * 0.38;
+    this.image(`door-${id}-track-${way}`, px, py, s);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(px, py, s, s);
+    ctx.clip();
+    const [dx, dy] = way === 'v' ? [0, slide] : [slide, 0];
+    // Turned a quarter, the first leaf ends up on the right.
+    const sign = way === 'v' ? 1 : -1;
+    this.image(`door-${id}-leaf-${way}`, px - dx * sign, py - dy * sign, s);
+    this.image(`door-${id}-leaf2-${way}`, px + dx * sign, py + dy * sign, s);
+    ctx.restore();
+    this.image(`door-${id}-post-${way}`, px, py, s);
+    ctx.globalAlpha = 1 - now;
+    this.image(`door-${id}-tag`, px, py, s);
+    ctx.globalAlpha = 1;
+  }
+
+  /** A drawing turned around its own centre. */
+  private turned(name: string, x: number, y: number, size: number, angle: number): void {
+    this.ctx.save();
+    this.ctx.translate(x, y);
+    this.ctx.rotate(angle);
+    this.image(name, -size / 2, -size / 2, size);
+    this.ctx.restore();
+  }
+
+  private image(name: string, x: number, y: number, size: number): void {
+    const img = sprite(name);
+    if (img) this.ctx.drawImage(img, x, y, size, size);
+  }
+
+  private glow(x: number, y: number, radius: number, rgb: string, alpha: number): void {
+    const gradient = this.ctx.createRadialGradient(x, y, 0, x, y, radius);
+    gradient.addColorStop(0, `rgba(${rgb}, ${alpha})`);
+    gradient.addColorStop(1, `rgba(${rgb}, 0)`);
+    this.ctx.fillStyle = gradient;
+    this.ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+  }
+
+  private drawDust(s: number, now: number): void {
+    const LIFE = 350;
+    this.dust = this.dust.filter((puff) => now - puff.born < LIFE);
+    for (const puff of this.dust) {
+      const age = (now - puff.born) / LIFE;
+      this.ctx.fillStyle = `rgba(245, 222, 195, ${0.45 * (1 - age)})`;
+      for (const side of [-1, 1]) {
+        this.ctx.beginPath();
+        this.ctx.arc((puff.x + 0.5 + side * (0.2 + age * 0.15)) * s, (puff.y + 0.82 - age * 0.1) * s, s * (0.05 + age * 0.08), 0, Math.PI * 2);
+        this.ctx.fill();
+      }
+    }
   }
 
   /**
@@ -261,7 +310,7 @@ export class Renderer {
   private glide(shown: Pos[], target: Pos[], dt: number, slides = false): void {
     // Undo can bring back a box that had burnt up.
     for (let i = shown.length; i < target.length; i++) shown[i] = { x: target[i].x, y: target[i].y };
-    const max = dt / 90; // tiles per frame
+    const max = dt / 125; // tiles per frame
     target.forEach((t, i) => {
       const p = shown[i];
       // Undo and restart can jump far; snap instead of sliding through walls.
@@ -273,31 +322,37 @@ export class Renderer {
   }
 
   /** Draws around the origin. */
-  private robot(robot: Robot, i: number, s: number, active: boolean, now: number): void {
+  private robot(robot: Robot, i: number, heading: number, s: number, active: boolean, now: number, moving: boolean): void {
     const ctx = this.ctx;
-    const cx = 0;
-    const cy = 0;
-    const d = DELTA[robot.dir];
+    // Shadow and, for a steered robot, a ring around it.
+    ctx.fillStyle = 'rgba(30, 12, 4, 0.35)';
+    ctx.beginPath();
+    ctx.arc(s * 0.04, s * 0.07, s * 0.38, 0, Math.PI * 2);
+    ctx.fill();
     if (active) {
-      ctx.strokeStyle = '#fff';
+      ctx.strokeStyle = '#ffe9a8';
       ctx.lineWidth = s * 0.05;
       ctx.beginPath();
-      ctx.arc(cx, cy, s * (0.47 + Math.sin(now / 220) * 0.015), 0, Math.PI * 2);
+      ctx.arc(0, 0, s * (0.46 + Math.sin(now / 220) * 0.012), 0, Math.PI * 2);
       ctx.stroke();
     }
-    ctx.fillStyle = ROBOT_COLORS[i];
-    ctx.beginPath();
-    ctx.roundRect(cx - s * 0.33, cy - s * 0.33, s * 0.66, s * 0.66, s * 0.16);
-    ctx.fill();
-    for (const side of [-1, 1]) {
-      ctx.fillStyle = '#14171f';
-      ctx.beginPath();
-      ctx.arc(cx + d.x * s * 0.14 - d.y * side * s * 0.13, cy + d.y * s * 0.14 + d.x * side * s * 0.13, s * 0.07, 0, Math.PI * 2);
-      ctx.fill();
+    // Breathing while idle; rolling stretches the body a little.
+    const stretch = moving ? Math.sin(now / 45) * 0.025 : Math.sin(now / 420 + i * 2) * 0.015;
+    // Now and then they blink, not both at once.
+    const blink = (now + i * 1700) % 3400 < 130 ? '-blink' : '';
+    ctx.save();
+    ctx.rotate(heading);
+    // The drawing faces down, so its right-hand tread is the robot's left one.
+    for (const [side, offset] of [[1, s * 0.633], [0, 0]]) {
+      const frame = ((Math.floor(this.treads[i][side]) % 4) + 4) % 4;
+      this.image(`tread-${frame}`, -s / 2 + offset, -s / 2, s);
     }
-    this.label(String(i + 1), cx - d.x * s * 0.16, cy - d.y * s * 0.16, s * 0.22, '#14171f');
-    const badge = BADGES[robot.module];
-    if (badge) this.label(badge[0], cx + s * 0.3, cy - s * 0.3, s * 0.38, badge[1]);
+    ctx.scale(1 - stretch, 1 + stretch);
+    this.image(`robot-${i + 1}${blink}`, -s / 2, -s / 2, s);
+    ctx.restore();
+    // The number and the module stay upright.
+    this.label(String(i + 1), 0, s * 0.01, s * 0.18, '#3a2418');
+    if (robot.module !== 'none') this.image(`module-${robot.module}`, s * 0.1, -s * 0.46, s * 0.38);
   }
 
   private rect(x: number, y: number, w: number, h: number, color: string): void {
