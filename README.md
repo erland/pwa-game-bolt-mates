@@ -10,7 +10,7 @@ Spela: https://erland.github.io/pwa-game-bolt-mates/
 | | Handkontroll | Tangentbord, 1 spelare | Tangentbord, 2 spelare | Touch |
 |---|---|---|---|---|
 | Gå | styrkors / spak | pilar / WASD | P1: WASD, P2: pilar | styrkors (1 spelare: även svep) |
-| Modul | A | mellanslag | P1: E, P2: Enter | Modul |
+| Använd modul | A | mellanslag | P1: E, P2: Enter | Använd |
 | Byt robot | X, Y, L1, R1 | Tab / Q | – | Byt robot |
 | Ångra | B | Z / backsteg | samma | Ångra |
 | Börja om | Share/View | R | samma | Börja om |
