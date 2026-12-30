@@ -44,6 +44,7 @@ const menuOpen = () => !overlay.hidden;
 function load(index: number): void {
   levelIndex = index;
   store.set('level', String(index));
+  store.set('started', '1');
   session = new Session(LEVELS[index]);
   active = 0;
   close();
@@ -61,17 +62,39 @@ function refresh(): void {
   }
 }
 
-function open(title: string, buttons: [string, () => void][]): void {
+/** What "back" (Esc, Menu or B) does on the open screen; nothing on the title and win screens. */
+let back: (() => void) | undefined;
+
+interface Screen {
+  title: string;
+  buttons: [string, () => void][];
+  back?: () => void;
+  /** Title and end screens cover the board and show the two robots. */
+  full?: boolean;
+  text?: string;
+  /** Explain tapping the robots, on touch devices. */
+  help?: boolean;
+}
+
+function open(screen: Screen): void {
+  back = screen.back;
   overlay.innerHTML = '';
+  overlay.classList.toggle('full', !!screen.full);
   const panel = document.createElement('div');
   panel.className = 'panel';
-  panel.append(Object.assign(document.createElement('h2'), { textContent: title }));
-  for (const [text, onClick] of buttons) {
+  if (screen.full) {
+    const bots = Object.assign(document.createElement('div'), { className: 'bots', ariaHidden: 'true' });
+    bots.append(document.createElement('span'), document.createElement('span'));
+    panel.append(bots);
+  }
+  panel.append(Object.assign(document.createElement('h2'), { textContent: screen.title }));
+  if (screen.text) panel.append(Object.assign(document.createElement('p'), { textContent: screen.text }));
+  for (const [text, onClick] of screen.buttons) {
     const b = Object.assign(document.createElement('button'), { textContent: text });
     b.addEventListener('click', onClick);
     panel.append(b);
   }
-  if (app.classList.contains('touch')) {
+  if (screen.help && app.classList.contains('touch')) {
     const help = coop()
       ? 'Tryck på din robot för att använda modulen.'
       : 'Tryck på en robot för att välja den. Tryck igen för att använda modulen.';
@@ -79,6 +102,7 @@ function open(title: string, buttons: [string, () => void][]): void {
   }
   overlay.append(panel);
   overlay.hidden = false;
+  overlay.scrollTop = 0;
   panel.querySelector('button')?.focus();
 }
 
@@ -86,28 +110,87 @@ function close(): void {
   overlay.hidden = true;
 }
 
-function menu(): void {
-  open('Bolt Mates', [
-    ['Fortsätt', close],
-    ...LEVELS.map((l, i): [string, () => void] => [`Bana ${i + 1}: ${l.name}`, () => load(i)]),
-    [
-      `Spelare: ${players}`,
-      () => {
-        players = players === 1 ? 2 : 1;
-        store.set('players', String(players));
-        refresh();
-        menu();
-      },
+function playersButton(redraw: () => void): [string, () => void] {
+  return [
+    `Spelare: ${players}`,
+    () => {
+      players = players === 1 ? 2 : 1;
+      store.set('players', String(players));
+      refresh();
+      redraw();
+    },
+  ];
+}
+
+function titleScreen(): void {
+  const started = store.get('started') === '1';
+  const buttons: [string, () => void][] = started
+    ? [
+        [`Fortsätt: bana ${levelIndex + 1}`, () => load(levelIndex)],
+        ['Nytt spel', () => load(0)],
+      ]
+    : [['Spela', () => load(0)]];
+  open({
+    title: 'Bolt Mates',
+    text: 'Två små robotar. En nedstängd fabrik.',
+    full: true,
+    help: true,
+    buttons: [...buttons, ['Välj bana', () => levelSelect(titleScreen)], playersButton(titleScreen)],
+  });
+}
+
+function levelSelect(from: () => void): void {
+  open({
+    title: 'Välj bana',
+    back: from,
+    full: from === titleScreen,
+    buttons: [
+      ...LEVELS.map((l, i): [string, () => void] => [`Bana ${i + 1}: ${l.name}`, () => load(i)]),
+      ['Tillbaka', from],
     ],
-  ]);
+  });
+}
+
+function menu(): void {
+  open({
+    title: 'Paus',
+    back: close,
+    help: true,
+    buttons: [
+      ['Fortsätt', close],
+      ['Välj bana', () => levelSelect(menu)],
+      playersButton(menu),
+      ['Till startskärmen', titleScreen],
+    ],
+  });
 }
 
 function won(): void {
   const next = levelIndex + 1;
-  open('Utgången nådd!', [
-    next < LEVELS.length ? ['Nästa bana', () => load(next)] : ['Spela från början', () => load(0)],
-    ['Spela banan igen', () => load(levelIndex)],
-  ]);
+  if (next === LEVELS.length) return endScreen();
+  open({
+    title: 'Utgången nådd!',
+    buttons: [
+      ['Nästa bana', () => load(next)],
+      ['Spela banan igen', () => load(levelIndex)],
+    ],
+  });
+}
+
+/** After the last level. The next visit to the title screen starts from the beginning. */
+function endScreen(): void {
+  store.set('started', '0');
+  levelIndex = 0;
+  store.set('level', '0');
+  open({
+    title: 'Fabriken är igång!',
+    text: `Ni klarade alla ${LEVELS.length} banorna. Tack för att ni spelade – fler banor kommer.`,
+    full: true,
+    buttons: [
+      ['Till startskärmen', titleScreen],
+      ['Välj bana', () => levelSelect(titleScreen)],
+    ],
+  });
 }
 
 /** In the menu the gamepad and arrow keys move focus between buttons. */
@@ -120,7 +203,7 @@ function moveFocus(step: number): void {
 function handle(input: InputAction): void {
   if (menuOpen()) {
     if (input.type === 'dir') moveFocus(input.dir === 'up' || input.dir === 'left' ? -1 : 1);
-    else if (input.type === 'menu' && !session.solved) close();
+    else if (input.type === 'menu' || input.type === 'undo') back?.();
     return;
   }
   // Solo, every device steers the active robot. With two players, each steers their own.
@@ -182,4 +265,5 @@ function frame(now: number): void {
 }
 
 refresh();
+titleScreen();
 requestAnimationFrame(frame);

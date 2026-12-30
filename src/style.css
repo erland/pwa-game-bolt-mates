@@ -105,6 +105,36 @@ h1 { flex: 1; margin: 0; font-size: 1.05rem; text-align: center; }
   overflow: auto;
 }
 #overlay[hidden] { display: none; }
+#overlay.full { background: #14171f; }
+
+/* The two robots on the title and end screens */
+.bots { display: flex; justify-content: center; gap: 24px; padding-top: 8px; }
+.bots span {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  background: #ff9f43;
+  animation: bob 1.4s ease-in-out infinite alternate;
+}
+.bots span:last-child { background: #4dd4c6; animation-delay: -0.7s; }
+/* Eyes, looking at each other. */
+.bots span::before {
+  content: '';
+  position: absolute;
+  top: 14px;
+  right: 10px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #14171f;
+  box-shadow: 0 18px #14171f;
+}
+.bots span:last-child::before { right: auto; left: 10px; }
+@keyframes bob { to { transform: translateY(-8px); } }
+@media (prefers-reduced-motion: reduce) { .bots span { animation: none; } }
+/* A landscape phone has little height to spare. */
+@media (max-height: 420px) { .bots { zoom: 0.6; } }
 .panel { display: grid; gap: 10px; min-width: min(320px, 100%); text-align: center; }
 .panel h2 { margin: 0 0 6px; }
 .panel p { margin: 0; max-width: 320px; justify-self: center; color: #aab1c5; }

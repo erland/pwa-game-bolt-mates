@@ -2,6 +2,9 @@ import SpriteKit
 
 /// The whole game: the current level, the menus and what each input does.
 final class GameScene: SKScene {
+    /// Told whether Back should leave the app, which is only right on the title screen.
+    var onTitleScreen: (Bool) -> Void = { _ in }
+
     private let core = GameCore()
     private let input = ControllerInput()
     private let board = BoardNode()
@@ -31,7 +34,17 @@ final class GameScene: SKScene {
         addChild(titleLabel)
         addChild(hintLabel)
 
-        load(level: UserDefaults.standard.integer(forKey: "level"))
+        game = core.load(level: UserDefaults.standard.integer(forKey: "level"))
+        refresh()
+        // `-level` and `-screen end` go straight there, for screenshots and testing.
+        let arguments = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
+        if arguments["screen"] as? String == "end" {
+            showEndScreen()
+        } else if arguments["level"] != nil {
+            load(level: game.index)
+        } else {
+            showTitleScreen()
+        }
 
         input.onAction = { [weak self] in self?.handle($0) }
         input.onChange = { [weak self] in self?.refresh() }
@@ -46,6 +59,7 @@ final class GameScene: SKScene {
     private func load(level: Int) {
         game = core.load(level: level)
         UserDefaults.standard.set(game.index, forKey: "level")
+        UserDefaults.standard.set(true, forKey: "started")
         active = 0
         closeMenu()
         refresh()
@@ -77,7 +91,7 @@ final class GameScene: SKScene {
         case .restart:
             game = core.restart()
         case .menu:
-            showMainMenu()
+            showPauseMenu()
             return
         }
         refresh()
@@ -91,15 +105,60 @@ final class GameScene: SKScene {
         case .use:
             menu.choose()
         case .menu, .undo:
-            if !game.solved { closeMenu() }
+            menu.back?()
         case .switchRobot, .restart:
             break
         }
     }
 
-    private func showMainMenu(focus: Int = 0) {
+    private func playersItem(redraw: @escaping () -> Void) -> MenuNode.Item {
+        MenuNode.Item(title: "Spelare: \(players)") { [weak self] in
+            guard let self else { return }
+            self.players = self.isCoop ? 1 : 2
+            UserDefaults.standard.set(self.players, forKey: "players")
+            self.refresh()
+            redraw()
+        }
+    }
+
+    private func showTitleScreen(focus: Int = 0) {
+        let level = game.index
+        var items: [MenuNode.Item] = []
+        if UserDefaults.standard.bool(forKey: "started") {
+            items.append(MenuNode.Item(title: "Fortsätt: bana \(level + 1)") { [weak self] in self?.load(level: level) })
+            items.append(MenuNode.Item(title: "Nytt spel") { [weak self] in self?.load(level: 0) })
+        } else {
+            items.append(MenuNode.Item(title: "Spela") { [weak self] in self?.load(level: 0) })
+        }
+        items.append(MenuNode.Item(title: "Välj bana") { [weak self] in
+            self?.showLevelSelect(fromTitle: true)
+        })
+        let playersIndex = items.count
+        items.append(playersItem { [weak self] in self?.showTitleScreen(focus: playersIndex) })
+        open(MenuNode(
+            title: "Bolt Mates", items: items, focus: focus, footer: controlsHelp, size: size,
+            full: true, text: "Två små robotar. En nedstängd fabrik."
+        ), isTitle: true)
+    }
+
+    private func showLevelSelect(fromTitle: Bool) {
+        let back: () -> Void = { [weak self] in
+            if fromTitle { self?.showTitleScreen() } else { self?.showPauseMenu() }
+        }
+        var items = core.levelNames.enumerated().map { i, name in
+            MenuNode.Item(title: "Bana \(i + 1): \(name)") { [weak self] in self?.load(level: i) }
+        }
+        items.append(MenuNode.Item(title: "Tillbaka", choose: back))
+        open(MenuNode(
+            title: "Välj bana", items: items, focus: min(game.index, items.count - 1),
+            footer: "", size: size, back: back
+        ))
+    }
+
+    private func showPauseMenu(focus: Int = 0) {
+        let resume: () -> Void = { [weak self] in self?.closeMenu() }
         var items = [
-            MenuNode.Item(title: "Fortsätt") { [weak self] in self?.closeMenu() },
+            MenuNode.Item(title: "Fortsätt", choose: resume),
             MenuNode.Item(title: "Ångra") { [weak self] in
                 guard let self else { return }
                 self.game = self.core.undo()
@@ -112,35 +171,48 @@ final class GameScene: SKScene {
                 self.closeMenu()
                 self.refresh()
             },
+            MenuNode.Item(title: "Välj bana") { [weak self] in self?.showLevelSelect(fromTitle: false) },
         ]
-        items += core.levelNames.enumerated().map { i, name in
-            MenuNode.Item(title: "Bana \(i + 1): \(name)") { [weak self] in self?.load(level: i) }
-        }
         let playersIndex = items.count
-        items.append(MenuNode.Item(title: "Spelare: \(players)") { [weak self] in
-            guard let self else { return }
-            self.players = self.isCoop ? 1 : 2
-            UserDefaults.standard.set(self.players, forKey: "players")
-            self.refresh()
-            self.showMainMenu(focus: playersIndex)
-        })
-        open(MenuNode(title: "Bolt Mates", items: items, focus: focus, footer: controlsHelp, size: size))
+        items.append(playersItem { [weak self] in self?.showPauseMenu(focus: playersIndex) })
+        items.append(MenuNode.Item(title: "Till startskärmen") { [weak self] in self?.showTitleScreen() })
+        open(MenuNode(title: "Paus", items: items, focus: focus, footer: controlsHelp, size: size, back: resume))
     }
 
     private func showWinMenu() {
         let next = game.index + 1
         let level = game.index
-        let hasNext = next < core.levelNames.count
+        guard next < core.levelNames.count else {
+            showEndScreen()
+            return
+        }
         open(MenuNode(
             title: "Utgången nådd!",
             items: [
-                MenuNode.Item(title: hasNext ? "Nästa bana" : "Spela från början") { [weak self] in
-                    self?.load(level: hasNext ? next : 0)
-                },
+                MenuNode.Item(title: "Nästa bana") { [weak self] in self?.load(level: next) },
                 MenuNode.Item(title: "Spela banan igen") { [weak self] in self?.load(level: level) },
             ],
             footer: "",
             size: size
+        ))
+    }
+
+    /// After the last level. The next visit to the title screen starts from the beginning.
+    private func showEndScreen() {
+        UserDefaults.standard.set(false, forKey: "started")
+        UserDefaults.standard.set(0, forKey: "level")
+        game = core.load(level: 0)
+        refresh()
+        open(MenuNode(
+            title: "Fabriken är igång!",
+            items: [
+                MenuNode.Item(title: "Till startskärmen") { [weak self] in self?.showTitleScreen() },
+                MenuNode.Item(title: "Välj bana") { [weak self] in self?.showLevelSelect(fromTitle: true) },
+            ],
+            footer: "",
+            size: size,
+            full: true,
+            text: "Ni klarade alla \(core.levelNames.count) banorna. Tack för att ni spelade – fler banor kommer."
         ))
     }
 
@@ -150,8 +222,9 @@ final class GameScene: SKScene {
             : "Mitten: Använd    Spela/Paus: Byt robot (håll: Ångra)    Bakåt: Meny"
     }
 
-    private func open(_ node: MenuNode) {
+    private func open(_ node: MenuNode, isTitle: Bool = false) {
         closeMenu()
+        onTitleScreen(isTitle)
         input.releaseAll() // a held direction must not keep walking through the menu
         node.zPosition = 10
         menu = node
@@ -159,6 +232,7 @@ final class GameScene: SKScene {
     }
 
     private func closeMenu() {
+        onTitleScreen(false)
         menu?.removeFromParent()
         menu = nil
     }
