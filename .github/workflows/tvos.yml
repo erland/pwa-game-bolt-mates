@@ -58,11 +58,17 @@ jobs:
           mkdir screenshots
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl install "$UDID" build/Build/Products/Debug-appletvsimulator/BoltMates.app
-          for level in 0 1 2 3 4; do
-            xcrun simctl launch --terminate-running-process "$UDID" io.github.erland.boltmates -level $level
+          shoot() {
+            name=$1; shift
+            xcrun simctl launch --terminate-running-process "$UDID" io.github.erland.boltmates "$@"
             sleep 8
-            xcrun simctl io "$UDID" screenshot "screenshots/level-$((level + 1)).png"
+            xcrun simctl io "$UDID" screenshot "screenshots/$name.png"
+          }
+          shoot title
+          for level in 0 1 2 3 4; do
+            shoot "level-$((level + 1))" -level $level
           done
+          shoot end -screen end
       - uses: actions/upload-artifact@v4
         with:
           name: screenshots

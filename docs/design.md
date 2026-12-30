@@ -85,9 +85,18 @@ När `Module` får nya värden eller en ny sorts ruta införs: uppdatera `bridge
   till tvOS fokusmotor. Menyerna ritas därför i SpriteKit (`MenuNode`).
 - Första handkontrollen är spelare 1, andra spelare 2. Siri-fjärrkontrollen tar nästa lediga plats.
 - Fjärrkontrollen går på klick, inte svep, så att en snudd på ytan inte flyttar roboten.
-- Inför App Store: Bakåt/Meny öppnar nu alltid spelets meny, och man lämnar appen med TV-knappen.
-  Apple brukar kräva att Bakåt från en huvudmeny går till hemskärmen, så det behövs när en
-  startskärm byggs. Appikon saknas också.
+- Under spelet öppnar Bakåt/Meny pausmenyn. På startskärmen släpps trycket till systemet, så att
+  Bakåt går till hemskärmen, vilket Apple brukar kräva. Inför App Store saknas appikon.
+
+## Skärmar
+
+Webben och tvOS har samma flöde:
+
+- **Startskärm:** Spela (eller Fortsätt och Nytt spel), Välj bana, antal spelare.
+- **Pausmeny:** Fortsätt, Välj bana, antal spelare, Till startskärmen (på tvOS även Ångra och Börja om,
+  eftersom fjärrkontrollen saknar egna knappar för dem).
+- **Banan klar:** Nästa bana eller spela igen.
+- **Slutskärm** efter sista banan. Därefter börjar spelet om från bana 1.
 
 ## Regler (nuvarande tolkning)
 
