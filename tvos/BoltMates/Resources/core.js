@@ -49,7 +49,11 @@ var BoltMates = (function(exports) {
 		if (t.kind === "door") return isDoorOpen(board, state, p);
 		return t.kind === "floor" || t.kind === "exit" || t.kind === "button" || t.kind === "socket";
 	}
+	/** Like `walkable`, but for boxes and cells, which also fit in tubes. */
+	var passable = (board, state, p) => tileAt(board, p).kind === "tube" || walkable(board, state, p);
+	/** Free for a robot, and for a box or cell, respectively. */
 	var free = (board, state, p) => walkable(board, state, p) && !occupied(state, p);
+	var freeForBox = (board, state, p) => passable(board, state, p) && !occupied(state, p);
 	function withRobot(state, i, robot) {
 		const robots = [state.robots[0], state.robots[1]];
 		robots[i] = robot;
@@ -83,7 +87,7 @@ var BoltMates = (function(exports) {
 		let next = turned;
 		if (box >= 0) {
 			const beyond = step(target, dir);
-			if (!free(board, state, beyond)) return turned;
+			if (!freeForBox(board, state, beyond)) return turned;
 			next = withBox(next, box, beyond);
 		}
 		return withRobot(next, i, {
@@ -107,7 +111,7 @@ var BoltMates = (function(exports) {
 				distance: d
 			};
 			if (robotAt(state, p) >= 0) return null;
-			if (tileAt(board, p).kind !== "pit" && !walkable(board, state, p)) return null;
+			if (tileAt(board, p).kind !== "pit" && !passable(board, state, p)) return null;
 		}
 	}
 	/** Pull the targeted box one tile. If it is already adjacent, the robot backs away and drags it along. */
@@ -128,12 +132,32 @@ var BoltMates = (function(exports) {
 			});
 		}
 		const closer = step(boxPos, robot.dir, -1);
-		if (!free(board, state, closer)) return state;
+		if (!freeForBox(board, state, closer)) return state;
 		return withBox(state, target.box, closer);
+	}
+	/** Launch the box directly in front. It slides until the next tile is not free. */
+	function punch(board, state, i) {
+		const robot = state.robots[i];
+		let at = step(robot, robot.dir);
+		const box = boxAt(state, at);
+		if (box < 0) return state;
+		let next = state;
+		while (freeForBox(board, next, step(at, robot.dir))) {
+			at = step(at, robot.dir);
+			next = withBox(next, box, at);
+		}
+		return next;
+	}
+	function use(board, state, i) {
+		switch (state.robots[i].module) {
+			case "magnet": return pull(board, state, i);
+			case "piston": return punch(board, state, i);
+			case "none": return state;
+		}
 	}
 	/** Returns the same object when nothing at all happened. */
 	function apply(board, state, robot, command) {
-		return command.type === "move" ? move(board, state, robot, command.dir) : pull(board, state, robot);
+		return command.type === "move" ? move(board, state, robot, command.dir) : use(board, state, robot);
 	}
 	/** True if anything moved. Just turning around is not worth an undo step. */
 	function hasProgressed(a, b) {
@@ -152,6 +176,7 @@ var BoltMates = (function(exports) {
 	*   ' ' void    '#' wall    '.' floor    '~' pit    '*' exit
 	*   '1' '2' robot start    '$' box
 	*   '%' power cell   '+' socket for a power cell
+	*   '=' tube: boxes and cells pass through, robots do not fit
 	*   'a'-'d' button         'A'-'D' door opened by the button with the same letter
 	*/
 	function parseLevel(data) {
@@ -180,6 +205,7 @@ var BoltMates = (function(exports) {
 				y
 			};
 			else if (c === "+") tile = { kind: "socket" };
+			else if (c === "=") tile = { kind: "tube" };
 			else if (c === "$" || c === "%") boxes.push({
 				x,
 				y,
@@ -255,37 +281,56 @@ var BoltMates = (function(exports) {
 		}
 	};
 	// src/levels/index.ts
-	var LEVELS = [{
-		id: "01",
-		name: "Hej, kollega",
-		hint: "Stå på en knapp för att öppna dörren med samma bokstav.",
-		modules: ["none", "none"],
-		rows: [
-			"###########",
-			"#1..#....*#",
-			"#...A..b..#",
-			"#...#.....#",
-			"###########",
-			"#...#.....#",
-			"#2a.B....*#",
-			"#...#.....#",
-			"###########"
-		]
-	}, {
-		id: "02",
-		name: "Dragkampen",
-		hint: "Ställ dig under lådan och vänd dig mot den. Magneten når över gropen.",
-		modules: ["magnet", "none"],
-		rows: [
-			"############",
-			"#####$######",
-			"#2.......A*#",
-			"#.......a###",
-			"#~~~~~~~~###",
-			"#1.......A*#",
-			"############"
-		]
-	}];
+	var LEVELS = [
+		{
+			id: "01",
+			name: "Hej, kollega",
+			hint: "Stå på en knapp för att öppna dörren med samma bokstav.",
+			modules: ["none", "none"],
+			rows: [
+				"###########",
+				"#1..#....*#",
+				"#...A..b..#",
+				"#...#.....#",
+				"###########",
+				"#...#.....#",
+				"#2a.B....*#",
+				"#...#.....#",
+				"###########"
+			]
+		},
+		{
+			id: "02",
+			name: "Dragkampen",
+			hint: "Ställ dig under lådan och vänd dig mot den. Magneten når över gropen.",
+			modules: ["magnet", "none"],
+			rows: [
+				"############",
+				"#####$######",
+				"#2.......A*#",
+				"#.......a###",
+				"#~~~~~~~~###",
+				"#1.......A*#",
+				"############"
+			]
+		},
+		{
+			id: "03",
+			name: "Rörposten",
+			hint: "Kolven skjuter tills det tar emot. Röret är för trångt för er, men inte för kraftcellen.",
+			modules: ["magnet", "piston"],
+			rows: [
+				"############",
+				"###%########",
+				"#1.....#####",
+				"#......#####",
+				"#......===+#",
+				"#2.....#####",
+				"#....**#####",
+				"############"
+			]
+		}
+	];
 	// src/native/bridge.ts
 	/**
 	* The game core as seen by the tvOS app, which runs it in JavaScriptCore. Every function returns

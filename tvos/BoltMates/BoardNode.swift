@@ -42,7 +42,7 @@ final class BoardNode: SKNode {
             } else if isNewLevel {
                 drawBox(in: boxNodes[i])
             }
-            move(boxNodes[i], to: box.position, snap: isNewLevel)
+            move(boxNodes[i], to: box.position, snap: isNewLevel, slides: true)
         }
         for (i, robot) in view.robots.enumerated() {
             drawRobot(robot, number: i, active: active.contains(i), in: robotNodes[i])
@@ -66,14 +66,18 @@ final class BoardNode: SKNode {
         )
     }
 
-    private func move(_ node: SKNode, to p: GridPoint, snap: Bool) {
+    /// `slides`: a piston sends a box many tiles in a straight line, which should be seen.
+    private func move(_ node: SKNode, to p: GridPoint, snap: Bool, slides: Bool = false) {
         let target = point(p)
         node.removeAllActions()
         // Undo and restart can jump far; snap instead of sliding through walls.
-        if snap || hypot(target.x - node.position.x, target.y - node.position.y) > side * 1.5 {
+        let dx = abs(target.x - node.position.x)
+        let dy = abs(target.y - node.position.y)
+        let straight = min(dx, dy) < 1
+        if snap || (!(slides && straight) && hypot(dx, dy) > side * 1.5) {
             node.position = target
         } else {
-            node.run(.move(to: target, duration: 0.09))
+            node.run(.move(to: target, duration: 0.09 * Double(max(1, max(dx, dy) / side))))
         }
     }
 
@@ -90,6 +94,22 @@ final class BoardNode: SKNode {
             case .wall:
                 node.addChild(square(s, Palette.wall))
                 node.addChild(bar(s, s * 0.18, Palette.wallTop, y: s * 0.41))
+            case .tube:
+                node.addChild(square(s, Palette.tube))
+                let x = i % view.width
+                let flat = [x - 1, x + 1].contains { n in
+                    let kind = view.tiles[i - x + n].kind
+                    return kind == .tube || kind == .socket
+                }
+                for edge in [CGFloat(-0.36), 0.36] {
+                    if flat {
+                        node.addChild(bar(s, s * 0.12, Palette.tubeRail, y: s * edge))
+                    } else {
+                        let rail = bar(s * 0.12, s, Palette.tubeRail, y: 0)
+                        rail.position.x = s * edge
+                        node.addChild(rail)
+                    }
+                }
             case .pit:
                 node.addChild(square(s, Palette.pit))
                 node.addChild(bar(s, s * 0.14, Palette.pitEdge, y: s * 0.43))
@@ -206,6 +226,10 @@ final class BoardNode: SKNode {
 
         if robot.module == "magnet" {
             let badge = label("U", size: s * 0.34, color: Palette.magnet)
+            badge.position = CGPoint(x: s * 0.3, y: s * 0.3)
+            node.addChild(badge)
+        } else if robot.module == "piston" {
+            let badge = label("»", size: s * 0.42, color: Palette.piston)
             badge.position = CGPoint(x: s * 0.3, y: s * 0.3)
             node.addChild(badge)
         }

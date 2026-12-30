@@ -1,7 +1,7 @@
 export type Dir = 'up' | 'down' | 'left' | 'right';
 
-/** More modules (piston, lantern, ice, lift) are added here as worlds are built. */
-export type Module = 'none' | 'magnet';
+/** More modules (lantern, ice, lift) are added here as worlds are built. */
+export type Module = 'none' | 'magnet' | 'piston';
 
 export interface Pos {
   x: number;
@@ -20,6 +20,7 @@ export type Tile =
   | { kind: 'pit' }
   | { kind: 'exit' }
   | { kind: 'socket' }
+  | { kind: 'tube' }
   | { kind: 'button'; id: string }
   | { kind: 'door'; id: string };
 

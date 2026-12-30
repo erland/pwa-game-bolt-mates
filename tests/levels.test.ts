@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { parseLevel } from '../src/core/level';
 import { isPressed } from '../src/core/rules';
-import { solve } from '../src/core/solver';
+import { solve, type Step } from '../src/core/solver';
+import type { State } from '../src/core/types';
 import { LEVELS } from '../src/levels';
 
-const [hello, tug] = LEVELS.map(parseLevel);
+const [hello, tug, post] = LEVELS.map(parseLevel);
 
 describe('every level', () => {
   it.each(LEVELS)('$name is solvable', (data) => {
@@ -32,5 +33,17 @@ describe('Dragkampen', () => {
       return !(s.robot === 1 && boxMoved);
     });
     expect(noPush).toBeNull();
+  });
+});
+
+describe('Rörposten', () => {
+  const action = (robot: number) => (state: State, next: State, s: Step) =>
+    !(s.robot === robot && s.command.type === 'action');
+
+  it.each([
+    ['magnet', 0],
+    ['piston', 1],
+  ])('needs the %s', (_, robot) => {
+    expect(solve(post.board, post.state, action(robot))).toBeNull();
   });
 });

@@ -99,6 +99,45 @@ describe('power cells', () => {
   });
 });
 
+describe('piston', () => {
+  it('launches a box until something is in the way', () => {
+    const s = new Session(level(['1$...#', '2.....'], 'piston'));
+    s.command(0, action);
+    expect(s.state.boxes[0]).toMatchObject({ x: 4, y: 0 });
+    expect(s.state.robots[0].x).toBe(0);
+    s.undo();
+    expect(s.state.boxes[0].x).toBe(1);
+  });
+
+  it('stops before a pit and needs the box right in front', () => {
+    const s = new Session(level(['1$.~.', '2....'], 'piston'));
+    s.command(0, action);
+    expect(s.state.boxes[0].x).toBe(2);
+    s.command(0, action);
+    expect(s.state.boxes[0].x).toBe(2);
+  });
+});
+
+describe('tube', () => {
+  it('takes boxes but not robots', () => {
+    const s = new Session(level(['1$==.', '2....']));
+    s.command(0, right);
+    expect(s.state.boxes[0].x).toBe(2);
+    s.command(0, right); // the box is in the tube, out of reach
+    expect(s.state.robots[0].x).toBe(1);
+    expect(s.state.boxes[0].x).toBe(2);
+  });
+
+  it('lets the magnet pull a box back out', () => {
+    const s = new Session(level(['.1=$', '2...'], 'magnet'));
+    s.command(0, action);
+    expect(s.state.boxes[0].x).toBe(2);
+    s.command(0, action);
+    expect(s.state.boxes[0].x).toBe(1);
+    expect(s.state.robots[0].x).toBe(0);
+  });
+});
+
 describe('undo', () => {
   it('restores moves and restarts', () => {
     const s = new Session(level(['1..', '2..']));

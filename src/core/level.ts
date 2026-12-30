@@ -5,6 +5,7 @@ import type { Board, Box, LevelData, Pos, State, Tile } from './types';
  *   ' ' void    '#' wall    '.' floor    '~' pit    '*' exit
  *   '1' '2' robot start    '$' box
  *   '%' power cell   '+' socket for a power cell
+ *   '=' tube: boxes and cells pass through, robots do not fit
  *   'a'-'d' button         'A'-'D' door opened by the button with the same letter
  */
 export function parseLevel(data: LevelData): { board: Board; state: State } {
@@ -26,6 +27,7 @@ export function parseLevel(data: LevelData): { board: Board; state: State } {
       else if (c >= 'A' && c <= 'D') tile = { kind: 'door', id: c.toLowerCase() };
       else if (c === '1' || c === '2') starts[Number(c) - 1] = { x, y };
       else if (c === '+') tile = { kind: 'socket' };
+      else if (c === '=') tile = { kind: 'tube' };
       else if (c === '$' || c === '%') boxes.push({ x, y, cell: c === '%' });
       else if (c !== '.') throw new Error(`${data.id}: unknown tile '${c}'`);
       tiles.push(tile);

@@ -26,7 +26,8 @@ export class Renderer {
       this.shown = { robots: state.robots.map((p) => ({ ...p })), boxes: state.boxes.map((p) => ({ ...p })) };
     }
     this.glide(this.shown.robots, state.robots, dt);
-    this.glide(this.shown.boxes, state.boxes, dt);
+    // A piston sends a box many tiles in a straight line, which should be seen.
+    this.glide(this.shown.boxes, state.boxes, dt, true);
 
     const dpr = window.devicePixelRatio || 1;
     const { clientWidth: w, clientHeight: h } = this.canvas;
@@ -62,6 +63,14 @@ export class Renderer {
           const open = isExitOpen(board, state);
           this.rect(px + s * 0.1, py + s * 0.1, s * 0.8, s * 0.8, open ? '#1f5c3a' : '#3a3f4d');
           this.label('▲', px + s / 2, py + s / 2, s * 0.4, open ? '#7ee2a0' : '#6b7286');
+        } else if (tile.kind === 'tube') {
+          const flat = ['tube', 'socket'].includes(tileAt(board, { x: x - 1, y }).kind) ||
+            ['tube', 'socket'].includes(tileAt(board, { x: x + 1, y }).kind);
+          this.rect(px, py, s, s, '#141821');
+          for (const edge of [0.08, 0.8]) {
+            if (flat) this.rect(px, py + s * edge, s, s * 0.12, '#6b7a99');
+            else this.rect(px + s * edge, py, s * 0.12, s, '#6b7a99');
+          }
         } else if (tile.kind === 'socket') {
           ctx.strokeStyle = CELL_COLOR;
           ctx.lineWidth = s * 0.07;
@@ -136,12 +145,13 @@ export class Renderer {
     this.label('⚡', x + s / 2, y + s * 0.53, s * 0.36, '#14171f');
   }
 
-  private glide(shown: Pos[], target: Pos[], dt: number): void {
+  private glide(shown: Pos[], target: Pos[], dt: number, slides = false): void {
     const max = dt / 90; // tiles per frame
     target.forEach((t, i) => {
       const p = shown[i];
       // Undo and restart can jump far; snap instead of sliding through walls.
-      if (Math.abs(t.x - p.x) + Math.abs(t.y - p.y) > 1.5) Object.assign(p, { x: t.x, y: t.y });
+      const straight = t.x === p.x || t.y === p.y;
+      if (!(slides && straight) && Math.abs(t.x - p.x) + Math.abs(t.y - p.y) > 1.5) Object.assign(p, { x: t.x, y: t.y });
       p.x += Math.max(-max, Math.min(max, t.x - p.x));
       p.y += Math.max(-max, Math.min(max, t.y - p.y));
     });
@@ -172,6 +182,8 @@ export class Renderer {
     this.label(String(i + 1), cx - d.x * s * 0.16, cy - d.y * s * 0.16, s * 0.22, '#14171f');
     if (robot.module === 'magnet') {
       this.label('U', cx + s * 0.3, cy - s * 0.3, s * 0.34, '#ff5a5a');
+    } else if (robot.module === 'piston') {
+      this.label('»', cx + s * 0.3, cy - s * 0.3, s * 0.42, '#7db8ff');
     }
   }
 

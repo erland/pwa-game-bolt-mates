@@ -22,7 +22,7 @@ struct Tile: Decodable {
     let active: Bool?
 
     enum Kind: String, Decodable {
-        case void, wall, floor, pit, exit, socket, button, door
+        case void, wall, floor, pit, exit, socket, tube, button, door
     }
 }
 

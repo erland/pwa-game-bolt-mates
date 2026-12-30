@@ -1,0 +1,16 @@
+{
+  "id": "03",
+  "name": "Rörposten",
+  "hint": "Kolven skjuter tills det tar emot. Röret är för trångt för er, men inte för kraftcellen.",
+  "modules": ["magnet", "piston"],
+  "rows": [
+    "############",
+    "###%########",
+    "#1.....#####",
+    "#......#####",
+    "#......===+#",
+    "#2.....#####",
+    "#....**#####",
+    "############"
+  ]
+}
