@@ -33,7 +33,7 @@ Världar med cirka tio banor. Varje värld introducerar en modul och kombinerar 
 | 1 | Hej, kollega | utan moduler; knappar öppnar varandras dörrar | klar |
 | 2 | Dragkampen | magneten drar loss en låda, den andra knuffar den till en knapp | klar |
 | 3 | Rörposten | magneten drar fram en kraftcell, kolven skjuter in den i ett rör | klar |
-| 4 | Stoppklossen | medspelaren står så att en skjuten låda stannar på knappen | |
+| 4 | Stoppklossen | medspelaren står så att en skjuten låda stannar på knappen | klar |
 | 5 | Verkstaden | byte till lyft medan den andra håller strömknappen | |
 
 ### Ledtexter

@@ -9,6 +9,7 @@ final class GameCoreTests: XCTestCase {
         "0d 0r 0r 1r 0r 0r 0r 0r 1r 1r 0u 0r 0r 1r 1r 1r 1r 1r",
         "0r 0r 0r 0r 0u 0a 0r 0r 0r 0u 1r 1r 1r 1r 1r 1r 0a 0r 0r 1r 1r 1r",
         "0r 0r 0u 0a 0a 0a 0d 0r 0r 0r 1u 1r 1r 1r 1r 1a 1d 1d",
+        "0u 0u 1u 1u 1r 0u 0r 0d 0l 0d 0l 0r 1r 0a 0u 0u 0l 1u 1u",
     ]
 
     func testSolvesTheFirstLevels() {

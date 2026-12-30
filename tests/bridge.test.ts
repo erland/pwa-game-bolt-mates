@@ -3,7 +3,7 @@ import * as bridge from '../src/native/bridge';
 
 describe('tvOS bridge', () => {
   it('lists the levels and reports what Swift needs to draw', () => {
-    expect(JSON.parse(bridge.levels())).toHaveLength(3);
+    expect(JSON.parse(bridge.levels())).toHaveLength(4);
     const view = JSON.parse(bridge.load(1));
     expect(view.tiles).toHaveLength(view.width * view.height);
     expect(view.robots[0]).toMatchObject({ module: 'magnet', magnetDistance: null });

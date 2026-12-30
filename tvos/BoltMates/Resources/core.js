@@ -329,6 +329,21 @@ var BoltMates = (function(exports) {
 				"#....**#####",
 				"############"
 			]
+		},
+		{
+			id: "04",
+			name: "Stoppklossen",
+			hint: "En skjuten låda stannar först när något tar emot. Det kan vara en kollega.",
+			modules: ["piston", "none"],
+			rows: [
+				"############",
+				"#*A..####*##",
+				"##.$.####A##",
+				"#....==.a.##",
+				"#.1..##.####",
+				"#######2####",
+				"############"
+			]
 		}
 	];
 	// src/native/bridge.ts

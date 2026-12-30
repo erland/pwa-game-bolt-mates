@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { parseLevel } from '../src/core/level';
-import { isPressed } from '../src/core/rules';
+import { DELTA, isPressed } from '../src/core/rules';
 import { solve, type Step } from '../src/core/solver';
 import type { State } from '../src/core/types';
 import { LEVELS } from '../src/levels';
 
-const [hello, tug, post] = LEVELS.map(parseLevel);
+const [hello, tug, post, stopper] = LEVELS.map(parseLevel);
 
 describe('every level', () => {
   it.each(LEVELS)('$name is solvable', (data) => {
@@ -45,5 +45,23 @@ describe('Rörposten', () => {
     ['piston', 1],
   ])('needs the %s', (_, robot) => {
     expect(solve(post.board, post.state, action(robot))).toBeNull();
+  });
+});
+
+describe('Stoppklossen', () => {
+  it('needs the piston', () => {
+    expect(solve(stopper.board, stopper.state, (_, __, s) => s.command.type !== 'action')).toBeNull();
+  });
+
+  it('needs the other robot to stop the shot', () => {
+    // Forbid every shot that ends right in front of the colleague.
+    const unaided = solve(stopper.board, stopper.state, (state, next, s) => {
+      if (s.command.type !== 'action') return true;
+      const box = next.boxes[0];
+      const delta = DELTA[state.robots[s.robot].dir];
+      const other = next.robots[1 - s.robot];
+      return !(other.x === box.x + delta.x && other.y === box.y + delta.y);
+    });
+    expect(unaided).toBeNull();
   });
 });

@@ -40,7 +40,7 @@ jobs:
           mkdir screenshots
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl install "$UDID" build/Build/Products/Debug-appletvsimulator/BoltMates.app
-          for level in 0 1 2; do
+          for level in 0 1 2 3; do
             xcrun simctl launch --terminate-running-process "$UDID" io.github.erland.boltmates -level $level
             sleep 8
             xcrun simctl io "$UDID" screenshot "screenshots/level-$((level + 1)).png"
