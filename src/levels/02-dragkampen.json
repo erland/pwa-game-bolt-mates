@@ -1,7 +1,7 @@
 {
   "id": "02",
   "name": "Dragkampen",
-  "hint": "Magneten når över gropen. Lådan måste upp på knappen.",
+  "hint": "Ställ dig under lådan och vänd dig mot den. Magneten når över gropen.",
   "modules": ["magnet", "none"],
   "rows": [
     "############",
