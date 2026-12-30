@@ -23,6 +23,7 @@ src/native/     bridge.ts: bryggan mot tvOS (kommandon in, ritbar bild som JSON 
 src/render/     webbens canvas-ritning
 src/input/      webbens tangentbord, handkontroll och touch -> gemensamma InputAction
 src/main.ts     webbens menyer och sammankoppling
+art/            spelets grafik, en SVG per bild (webben; tvOS ritar än så länge själv)
 tvos/BoltMates/       Swift: SpriteKit och GameController
 tvos/BoltMatesTests/  tvOS-tester och solutions.json
 tests/          Vitest: regler, banor, brygga och core.js

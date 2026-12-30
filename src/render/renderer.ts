@@ -1,14 +1,9 @@
 import { DELTA, isDoorOpen, isExitOpen, isPressed, kindAt, laserBeams, magnetTarget, tileAt } from '../core/rules';
 import type { Session } from '../core/session';
-import type { Module, Pos, Robot } from '../core/types';
+import type { Pos, Robot } from '../core/types';
+import { sprite } from './sprites';
 
 export const ROBOT_COLORS = ['#ff9f43', '#4dd4c6'];
-const CELL_COLOR = '#9be564';
-const BADGES: Partial<Record<Module, [string, string]>> = {
-  magnet: ['U', '#ff5a5a'],
-  piston: ['»', '#7db8ff'],
-  lift: ['⇧', '#ffe066'],
-};
 const DOOR_COLORS: Record<string, string> = { a: '#e8c547', b: '#c084fc', c: '#60a5fa', d: '#f472b6' };
 
 export class Renderer {
@@ -17,6 +12,8 @@ export class Renderer {
   private shown: { robots: Pos[]; boxes: Pos[] } = { robots: [], boxes: [] };
   private session: Session | null = null;
   private last = 0;
+  /** Puffs of dust behind robots that are rolling. */
+  private dust: { x: number; y: number; born: number }[] = [];
   /** Where the board was last drawn inside the canvas, in CSS pixels. */
   private layout = { x: 0, y: 0, size: 0 };
 
@@ -31,6 +28,7 @@ export class Renderer {
     if (session !== this.session) {
       this.session = session;
       this.shown = { robots: state.robots.map((p) => ({ ...p })), boxes: state.boxes.map((p) => ({ ...p })) };
+      this.dust = [];
     }
     // Ice does the same to robots.
     this.glide(this.shown.robots, state.robots, dt, true);
@@ -57,18 +55,21 @@ export class Renderer {
         const py = y * s;
         if (tile.kind === 'void') continue;
         if (tile.kind === 'wall') {
-          this.rect(px, py, s, s, '#3b4254');
-          this.rect(px, py, s, s * 0.18, '#4a5268');
+          // A brick front shows where the floor lies below the wall.
+          const below = tileAt(board, { x, y: y + 1 }).kind;
+          this.image(below === 'wall' || below === 'void' ? 'wall-top' : 'wall-front', px, py, s);
           continue;
         }
         const kind = kindAt(board, state, { x, y });
         if (kind === 'pit') {
-          this.rect(px, py, s, s, '#07080b');
-          this.rect(px, py, s, s * 0.14, '#1b1f2a');
+          this.rect(px, py, s, s, '#1a0d08');
+          // The far edge of the drop is visible where the floor ends above.
+          if (kindAt(board, state, { x, y: y - 1 }) !== 'pit') this.rect(px, py, s, s * 0.22, '#4a2c1f');
           continue;
         }
-        this.rect(px, py, s, s, '#232835');
-        this.rect(px + 1, py + 1, s - 2, s - 2, '#272d3c');
+        this.image((x * 7 + y * 3) % 5 === 0 ? 'floor-2' : 'floor-1', px, py, s);
+        // Walls cast a short shadow onto the floor.
+        if (tileAt(board, { x, y: y - 1 }).kind === 'wall') this.rect(px, py, s, s * 0.1, 'rgba(40, 18, 8, 0.3)');
         const mid = { x: px + s / 2, y: py + s / 2 };
         const circle = (r: number, color: string, width = 0) => {
           ctx.beginPath();
@@ -113,7 +114,7 @@ export class Renderer {
           circle(0.08, '#d8f6ff');
         } else if (kind === 'sensor' && tile.kind === 'sensor') {
           this.rect(px + s * 0.1, py + s * 0.1, s * 0.8, s * 0.8, ROBOT_COLORS[tile.robot]);
-          this.rect(px + s * 0.2, py + s * 0.2, s * 0.6, s * 0.6, '#272d3c');
+          this.rect(px + s * 0.2, py + s * 0.2, s * 0.6, s * 0.6, '#5b4438');
           this.label('D', mid.x, mid.y, s * 0.42, DOOR_COLORS.d);
         } else if (tile.kind === 'emitter') {
           const d = DELTA[tile.dir];
@@ -123,8 +124,8 @@ export class Renderer {
         }
         if (tile.kind === 'exit') {
           const open = isExitOpen(board, state);
-          this.rect(px + s * 0.1, py + s * 0.1, s * 0.8, s * 0.8, open ? '#1f5c3a' : '#3a3f4d');
-          this.label('▲', px + s / 2, py + s / 2, s * 0.4, open ? '#7ee2a0' : '#6b7286');
+          this.image(open ? 'exit-on' : 'exit-off', px, py, s);
+          if (open) this.glow(mid.x, mid.y, s * 0.6, '150, 255, 140', 0.25 + Math.sin(now / 300) * 0.1);
         } else if (tile.kind === 'hurdle') {
           // A low striped bar across the way through.
           const across = tileAt(board, { x: x - 1, y }).kind !== 'wall';
@@ -136,40 +137,17 @@ export class Renderer {
         } else if (tile.kind === 'bench') {
           this.rect(px + s * 0.08, py + s * 0.08, s * 0.84, s * 0.84, '#5a4a7a');
           const lying = state.benches.find((b) => b.x === x && b.y === y)!.module;
-          const badge = BADGES[lying];
-          if (badge) this.label(badge[0], px + s / 2, py + s / 2, s * 0.6, badge[1]);
+          if (lying !== 'none') this.image(`module-${lying}`, px + s * 0.18, py + s * 0.18, s * 0.64);
         } else if (tile.kind === 'tube') {
           const flat = ['tube', 'socket'].includes(tileAt(board, { x: x - 1, y }).kind) ||
             ['tube', 'socket'].includes(tileAt(board, { x: x + 1, y }).kind);
-          this.rect(px, py, s, s, '#141821');
-          for (const edge of [0.08, 0.8]) {
-            if (flat) this.rect(px, py + s * edge, s, s * 0.12, '#6b7a99');
-            else this.rect(px + s * edge, py, s * 0.12, s, '#6b7a99');
-          }
+          this.image(flat ? 'tube-h' : 'tube-v', px, py, s);
         } else if (tile.kind === 'socket') {
-          ctx.strokeStyle = CELL_COLOR;
-          ctx.lineWidth = s * 0.07;
-          ctx.strokeRect(px + s * 0.1, py + s * 0.1, s * 0.8, s * 0.8);
-          this.label('+', px + s / 2, py + s / 2, s * 0.5, CELL_COLOR);
+          this.image('socket', px, py, s);
         } else if (tile.kind === 'button') {
-          const pressed = isPressed(board, state, tile.id);
-          ctx.beginPath();
-          ctx.arc(px + s / 2, py + s / 2, s * (pressed ? 0.3 : 0.36), 0, Math.PI * 2);
-          ctx.fillStyle = DOOR_COLORS[tile.id];
-          ctx.fill();
-          this.label(tile.id.toUpperCase(), px + s / 2, py + s / 2, s * 0.34, '#14171f');
+          this.image(`button-${tile.id}${isPressed(board, state, tile.id) ? '-down' : ''}`, px, py, s);
         } else if (tile.kind === 'door') {
-          const color = DOOR_COLORS[tile.id];
-          if (isDoorOpen(board, state, { x, y })) {
-            ctx.strokeStyle = color;
-            ctx.lineWidth = s * 0.06;
-            ctx.setLineDash([s * 0.12, s * 0.1]);
-            ctx.strokeRect(px + s * 0.08, py + s * 0.08, s * 0.84, s * 0.84);
-            ctx.setLineDash([]);
-          } else {
-            this.rect(px + s * 0.04, py + s * 0.04, s * 0.92, s * 0.92, color);
-            this.label(tile.id.toUpperCase(), px + s / 2, py + s / 2, s * 0.5, '#14171f');
-          }
+          this.image(`door-${tile.id}${isDoorOpen(board, state, { x, y }) ? '-open' : ''}`, px, py, s);
         }
       }
     }
@@ -199,45 +177,65 @@ export class Renderer {
     // A crate burnt up in a fire takes its drawn position with it.
     this.shown.boxes.length = state.boxes.length;
     for (const [i, box] of this.shown.boxes.entries()) {
+      const px = box.x * s;
+      const py = box.y * s;
       if (state.boxes[i].cell) {
-        this.cell(box, s, tileAt(board, state.boxes[i]).kind === 'socket');
-        continue;
+        const seated = tileAt(board, state.boxes[i]).kind === 'socket';
+        if (seated) this.glow((box.x + 0.5) * s, (box.y + 0.5) * s, s * 0.7, '180, 255, 120', 0.3 + Math.sin(now / 250) * 0.12);
+        this.image(seated ? 'cell-lit' : 'cell', px + s * 0.05, py, s * 0.9);
+      } else if (state.boxes[i].glass) {
+        this.rect(px + s * 0.1, py + s * 0.1, s * 0.8, s * 0.8, 'rgba(190, 235, 255, 0.35)');
+        ctx.strokeStyle = '#d8f6ff';
+        ctx.lineWidth = s * 0.07;
+        ctx.strokeRect(px + s * 0.14, py + s * 0.14, s * 0.72, s * 0.72);
+      } else {
+        this.image('crate', px + s * 0.04, py + s * 0.03, s * 0.92);
       }
-      const px = box.x * s + s * 0.1;
-      const py = box.y * s + s * 0.1;
-      const b = s * 0.8;
-      const glass = state.boxes[i].glass;
-      this.rect(px, py, b, b, glass ? 'rgba(190, 235, 255, 0.3)' : '#a9713d');
-      ctx.strokeStyle = glass ? '#d8f6ff' : '#6e4522';
-      ctx.lineWidth = s * 0.07;
-      ctx.strokeRect(px + s * 0.04, py + s * 0.04, b - s * 0.08, b - s * 0.08);
-      ctx.beginPath();
-      ctx.moveTo(px + s * 0.08, py + s * 0.08);
-      ctx.lineTo(px + b - s * 0.08, py + b - s * 0.08);
-      ctx.stroke();
     }
 
-    // A carried robot is drawn last, small and on top of its carrier.
+    this.drawDust(s, now);
+
+    // A carried robot is drawn last, small and on top of its carrier; otherwise the lower one is in front.
     [...state.robots.entries()]
-      .sort(([, a], [, b]) => Number(a.carried) - Number(b.carried))
+      .sort(([, a], [, b]) => Number(a.carried) - Number(b.carried) || a.y - b.y)
       .forEach(([i, robot]) => {
         const at = this.shown.robots[i];
-        const scale = robot.carried ? 0.5 : robot.small ? 0.6 : 1;
+        const moving = !robot.carried && (at.x !== robot.x || at.y !== robot.y);
+        if (moving && now - (this.dust.at(-1)?.born ?? 0) > 60) this.dust.push({ x: at.x, y: at.y, born: now });
+        const scale = robot.carried ? 0.55 : robot.small ? 0.65 : 1;
         ctx.save();
-        ctx.translate((at.x + 0.5) * s, (at.y + (robot.carried ? 0.22 : 0.5)) * s);
+        ctx.translate((at.x + 0.5) * s, (at.y + (robot.carried ? 0.15 : 0.5)) * s);
         ctx.scale(scale, scale);
-        this.robot(robot, i, s, activeRobots.includes(i), now);
+        this.robot(robot, i, s, activeRobots.includes(i), now, moving);
         ctx.restore();
       });
   }
 
-  /** A battery: dim while loose, lit once it sits in a socket. */
-  private cell(at: Pos, s: number, seated: boolean): void {
-    const x = at.x * s;
-    const y = at.y * s;
-    this.rect(x + s * 0.4, y + s * 0.12, s * 0.2, s * 0.1, '#c9ced9');
-    this.rect(x + s * 0.25, y + s * 0.2, s * 0.5, s * 0.66, seated ? CELL_COLOR : '#3f6b4f');
-    this.label('⚡', x + s / 2, y + s * 0.53, s * 0.36, '#14171f');
+  private image(name: string, x: number, y: number, size: number): void {
+    const img = sprite(name);
+    if (img) this.ctx.drawImage(img, x, y, size, size);
+  }
+
+  private glow(x: number, y: number, radius: number, rgb: string, alpha: number): void {
+    const gradient = this.ctx.createRadialGradient(x, y, 0, x, y, radius);
+    gradient.addColorStop(0, `rgba(${rgb}, ${alpha})`);
+    gradient.addColorStop(1, `rgba(${rgb}, 0)`);
+    this.ctx.fillStyle = gradient;
+    this.ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+  }
+
+  private drawDust(s: number, now: number): void {
+    const LIFE = 350;
+    this.dust = this.dust.filter((puff) => now - puff.born < LIFE);
+    for (const puff of this.dust) {
+      const age = (now - puff.born) / LIFE;
+      this.ctx.fillStyle = `rgba(245, 222, 195, ${0.45 * (1 - age)})`;
+      for (const side of [-1, 1]) {
+        this.ctx.beginPath();
+        this.ctx.arc((puff.x + 0.5 + side * (0.2 + age * 0.15)) * s, (puff.y + 0.82 - age * 0.1) * s, s * (0.05 + age * 0.08), 0, Math.PI * 2);
+        this.ctx.fill();
+      }
+    }
   }
 
   /**
@@ -273,31 +271,31 @@ export class Renderer {
   }
 
   /** Draws around the origin. */
-  private robot(robot: Robot, i: number, s: number, active: boolean, now: number): void {
+  private robot(robot: Robot, i: number, s: number, active: boolean, now: number, moving: boolean): void {
     const ctx = this.ctx;
-    const cx = 0;
-    const cy = 0;
-    const d = DELTA[robot.dir];
+    // Shadow and, for a steered robot, a ring at its feet.
+    ctx.fillStyle = 'rgba(30, 12, 4, 0.35)';
+    ctx.beginPath();
+    ctx.ellipse(0, s * 0.39, s * 0.36, s * 0.1, 0, 0, Math.PI * 2);
+    ctx.fill();
     if (active) {
-      ctx.strokeStyle = '#fff';
+      ctx.strokeStyle = '#ffe9a8';
       ctx.lineWidth = s * 0.05;
       ctx.beginPath();
-      ctx.arc(cx, cy, s * (0.47 + Math.sin(now / 220) * 0.015), 0, Math.PI * 2);
+      ctx.ellipse(0, s * 0.37, s * (0.44 + Math.sin(now / 220) * 0.02), s * 0.15, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
-    ctx.fillStyle = ROBOT_COLORS[i];
-    ctx.beginPath();
-    ctx.roundRect(cx - s * 0.33, cy - s * 0.33, s * 0.66, s * 0.66, s * 0.16);
-    ctx.fill();
-    for (const side of [-1, 1]) {
-      ctx.fillStyle = '#14171f';
-      ctx.beginPath();
-      ctx.arc(cx + d.x * s * 0.14 - d.y * side * s * 0.13, cy + d.y * s * 0.14 + d.x * side * s * 0.13, s * 0.07, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    this.label(String(i + 1), cx - d.x * s * 0.16, cy - d.y * s * 0.16, s * 0.22, '#14171f');
-    const badge = BADGES[robot.module];
-    if (badge) this.label(badge[0], cx + s * 0.3, cy - s * 0.3, s * 0.38, badge[1]);
+    // Breathing while idle, bouncing while rolling. The feet stay put.
+    const squash = moving ? Math.sin(now / 35) * 0.05 : Math.sin(now / 420 + i * 2) * 0.02;
+    const view = robot.dir === 'up' ? 'up' : robot.dir === 'down' ? 'down' : 'side';
+    // Now and then they blink, not both at once.
+    const blink = view !== 'up' && (now + i * 1700) % 3400 < 130 ? '-blink' : '';
+    ctx.save();
+    ctx.translate(0, s * 0.42);
+    ctx.scale((robot.dir === 'left' ? -1 : 1) * (1 - squash), 1 + squash);
+    this.image(`robot-${i + 1}-${view}${blink}`, -s / 2, -s * 0.94, s);
+    ctx.restore();
+    if (robot.module !== 'none') this.image(`module-${robot.module}`, s * 0.14, -s * 0.52, s * 0.38);
   }
 
   private rect(x: number, y: number, w: number, h: number, color: string): void {
