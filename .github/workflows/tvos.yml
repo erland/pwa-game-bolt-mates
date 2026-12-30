@@ -27,6 +27,11 @@ on:
       - 'src/core/types.ts'
       - '.github/workflows/tvos.yml'
   workflow_dispatch:
+    inputs:
+      log_screenshots:
+        description: Also print small screenshots in the log (base64)
+        type: boolean
+        default: false
 
 concurrency:
   group: tvos-${{ github.ref }}
@@ -69,6 +74,14 @@ jobs:
             shoot "level-$((level + 1))" -level $level
           done
           shoot end -screen end
+      # For when the artifact cannot be downloaded: the log can always be read.
+      - name: Screenshots in the log
+        if: inputs.log_screenshots
+        run: |
+          for f in screenshots/*.png; do
+            sips -Z 800 -s format jpeg -s formatOptions 60 "$f" --out small.jpg >/dev/null
+            echo "SCREENSHOT $(basename "$f" .png) $(base64 -i small.jpg | tr -d '\n')"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: screenshots

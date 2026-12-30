@@ -23,7 +23,7 @@ final class MenuNode: SKNode {
         super.init()
 
         let shade = SKSpriteNode(
-            color: full ? Palette.background : UIColor(hex: 0x0a0c12).withAlphaComponent(0.88),
+            color: full ? Palette.background : Palette.shade,
             size: size
         )
         addChild(shade)
@@ -57,16 +57,8 @@ final class MenuNode: SKNode {
 
     /// A bobbing robot looking towards the other one.
     private func robot(number: Int) -> SKNode {
-        let node = SKShapeNode(rectOf: CGSize(width: 130, height: 130), cornerRadius: 32)
-        node.fillColor = Palette.robots[number]
-        node.strokeColor = .clear
-        for y in [CGFloat(-24), 24] {
-            let eye = SKShapeNode(circleOfRadius: 13)
-            eye.fillColor = Palette.ink
-            eye.strokeColor = .clear
-            eye.position = CGPoint(x: number == 0 ? 28 : -28, y: y)
-            node.addChild(eye)
-        }
+        let node = Art.sprite("robot-\(number + 1)-full", size: 170)
+        node.zRotation = number == 0 ? .pi / 2 : -.pi / 2
         let up = SKAction.moveBy(x: 0, y: 18, duration: 0.7)
         up.timingMode = .easeInEaseOut
         let down = up.reversed()
