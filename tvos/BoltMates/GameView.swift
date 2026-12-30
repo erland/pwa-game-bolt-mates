@@ -20,9 +20,11 @@ struct Tile: Decodable {
     let id: String?
     /// Button pressed, door open or exit powered.
     let active: Bool?
+    /// The module lying on a workbench.
+    let module: String?
 
     enum Kind: String, Decodable {
-        case void, wall, floor, pit, exit, socket, tube, button, door
+        case void, wall, floor, pit, exit, socket, tube, hurdle, bench, button, door
     }
 }
 
@@ -60,6 +62,8 @@ struct Robot: Decodable {
     let module: String
     /// Distance to the box the magnet would grab, if any.
     let magnetDistance: Int?
+    /// On the other robot's back.
+    let carried: Bool
 
     var position: GridPoint { GridPoint(x: x, y: y) }
 }

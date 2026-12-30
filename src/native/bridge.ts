@@ -24,6 +24,7 @@ function view(): string {
       const p = { x: i % board.width, y: Math.floor(i / board.width) };
       if (tile.kind === 'button') return { ...tile, active: isPressed(board, state, tile.id) };
       if (tile.kind === 'door') return { ...tile, active: isDoorOpen(board, state, p) };
+      if (tile.kind === 'bench') return { kind: tile.kind, module: state.benches.find((b) => b.x === p.x && b.y === p.y)?.module };
       if (tile.kind === 'exit') return { kind: tile.kind, active: isExitOpen(board, state) };
       return { kind: tile.kind };
     }),

@@ -1,4 +1,5 @@
 import './style.css';
+import { canUse } from './core/rules';
 import { Session } from './core/session';
 import type { InputAction } from './input/actions';
 import { createGamepadPoller } from './input/gamepad';
@@ -56,7 +57,7 @@ function refresh(): void {
   $<HTMLButtonElement>('[data-do="undo"]').disabled = !session.canUndo;
   for (const b of app.querySelectorAll<HTMLButtonElement>('[data-do="action"]')) {
     const player = Number(b.closest<HTMLElement>('[data-player]')!.dataset.player);
-    b.disabled = session.state.robots[coop() ? player : active].module === 'none';
+    b.disabled = !canUse(session.state, coop() ? player : active);
   }
 }
 

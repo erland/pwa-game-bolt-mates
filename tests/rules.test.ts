@@ -138,6 +138,68 @@ describe('tube', () => {
   });
 });
 
+describe('lift', () => {
+  const down = { type: 'move', dir: 'down' } as const;
+
+  it('carries the colleague and puts it down in front', () => {
+    const s = new Session(level(['12..'], 'lift'));
+    s.command(0, action);
+    expect(s.state.robots[1]).toMatchObject({ x: 0, carried: true });
+    expect(s.command(1, right)).toBe(false);
+    s.command(0, right);
+    expect(s.state.robots[1].x).toBe(1);
+    s.command(0, action);
+    expect(s.state.robots[1]).toMatchObject({ x: 2, carried: false });
+    s.undo();
+    expect(s.state.robots[1].carried).toBe(true);
+  });
+
+  it('reaches across a low barrier that nobody can walk past', () => {
+    const s = new Session(level(['21^.'], 'lift'));
+    s.command(0, left); // turn towards the colleague
+    s.command(0, action);
+    s.command(0, right);
+    expect(s.state.robots[0].x).toBe(1);
+    s.command(0, action);
+    expect(s.state.robots[1]).toMatchObject({ x: 3, carried: false });
+    s.command(0, action); // and picks it up again from this side
+    expect(s.state.robots[1].carried).toBe(true);
+  });
+
+  it('does not count a carried robot as having reached the exit', () => {
+    const s = new Session(level(['12*'], 'lift'));
+    s.command(0, action);
+    s.command(0, right);
+    s.command(0, right);
+    expect(s.solved).toBe(false);
+  });
+
+  it('does nothing without a colleague in front', () => {
+    const s = new Session(level(['1.2', '...'], 'lift'));
+    s.command(0, down);
+    expect(s.command(0, action)).toBe(false);
+  });
+});
+
+describe('workbench', () => {
+  const bench = { ...level(['1&.', '2..']), benches: ['lift' as const] };
+
+  it('trades modules, and the trade can be undone', () => {
+    const s = new Session(bench);
+    s.command(0, right);
+    s.command(0, action);
+    expect(s.state.robots[0].module).toBe('lift');
+    expect(s.state.benches[0].module).toBe('none');
+    s.undo();
+    expect(s.state.robots[0].module).toBe('none');
+    expect(s.state.benches[0].module).toBe('lift');
+  });
+
+  it('needs a module per bench', () => {
+    expect(() => new Session(level(['1&', '2.']))).toThrow(/bench/);
+  });
+});
+
 describe('undo', () => {
   it('restores moves and restarts', () => {
     const s = new Session(level(['1..', '2..']));

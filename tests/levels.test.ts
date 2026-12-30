@@ -5,7 +5,7 @@ import { solve, type Step } from '../src/core/solver';
 import type { State } from '../src/core/types';
 import { LEVELS } from '../src/levels';
 
-const [hello, tug, post, stopper] = LEVELS.map(parseLevel);
+const [hello, tug, post, stopper, workshop] = LEVELS.map(parseLevel);
 
 describe('every level', () => {
   it.each(LEVELS)('$name is solvable', (data) => {
@@ -63,5 +63,21 @@ describe('Stoppklossen', () => {
       return !(other.x === box.x + delta.x && other.y === box.y + delta.y);
     });
     expect(unaided).toBeNull();
+  });
+});
+
+describe('Verkstaden', () => {
+  const { board, state } = workshop;
+
+  it('needs someone on the power button', () => {
+    expect(solve(board, state, (_, next) => !isPressed(board, next, 'a'))).toBeNull();
+  });
+
+  it('needs a module swap', () => {
+    expect(solve(board, state, (s, next) => s.benches[0].module === next.benches[0].module)).toBeNull();
+  });
+
+  it('needs a colleague to be carried', () => {
+    expect(solve(board, state, (_, next) => !next.robots.some((r) => r.carried))).toBeNull();
   });
 });

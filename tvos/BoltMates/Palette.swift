@@ -36,6 +36,8 @@ enum Palette {
     static let tube = UIColor(hex: 0x141821)
     static let tubeRail = UIColor(hex: 0x6b7a99)
     static let piston = UIColor(hex: 0x7db8ff)
+    static let lift = UIColor(hex: 0xffe066)
+    static let bench = UIColor(hex: 0x5a4a7a)
     static let button = UIColor(hex: 0x2b3142)
     static let buttonEdge = UIColor(hex: 0x444c63)
     static let robots = [UIColor(hex: 0xff9f43), UIColor(hex: 0x4dd4c6)]

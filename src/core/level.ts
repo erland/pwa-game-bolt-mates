@@ -1,4 +1,4 @@
-import type { Board, Box, LevelData, Pos, State, Tile } from './types';
+import type { Bench, Board, Box, LevelData, Pos, State, Tile } from './types';
 
 /**
  * Level legend:
@@ -6,6 +6,7 @@ import type { Board, Box, LevelData, Pos, State, Tile } from './types';
  *   '1' '2' robot start    '$' box
  *   '%' power cell   '+' socket for a power cell
  *   '=' tube: boxes and cells pass through, robots do not fit
+ *   '^' low barrier: only the lift reaches across   '&' workbench
  *   'a'-'d' button         'A'-'D' door opened by the button with the same letter
  */
 export function parseLevel(data: LevelData): { board: Board; state: State } {
@@ -14,6 +15,7 @@ export function parseLevel(data: LevelData): { board: Board; state: State } {
   const tiles: Tile[] = [];
   const boxes: Box[] = [];
   const starts: Pos[] = [];
+  const benches: Bench[] = [];
 
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
@@ -28,6 +30,11 @@ export function parseLevel(data: LevelData): { board: Board; state: State } {
       else if (c === '1' || c === '2') starts[Number(c) - 1] = { x, y };
       else if (c === '+') tile = { kind: 'socket' };
       else if (c === '=') tile = { kind: 'tube' };
+      else if (c === '^') tile = { kind: 'hurdle' };
+      else if (c === '&') {
+        tile = { kind: 'bench' };
+        benches.push({ x, y, module: data.benches?.[benches.length] ?? 'none' });
+      }
       else if (c === '$' || c === '%') boxes.push({ x, y, cell: c === '%' });
       else if (c !== '.') throw new Error(`${data.id}: unknown tile '${c}'`);
       tiles.push(tile);
@@ -40,14 +47,19 @@ export function parseLevel(data: LevelData): { board: Board; state: State } {
     throw new Error(`${data.id}: needs as many sockets '+' as power cells '%'`);
   }
 
+  if (benches.length !== (data.benches?.length ?? 0)) {
+    throw new Error(`${data.id}: needs one module in 'benches' per workbench '&'`);
+  }
+
   return {
     board: { id: data.id, name: data.name, hint: data.hint, width, height, tiles },
     state: {
       robots: [
-        { ...starts[0], dir: 'right', module: data.modules[0] },
-        { ...starts[1], dir: 'right', module: data.modules[1] },
+        { ...starts[0], dir: 'right', module: data.modules[0], carried: false },
+        { ...starts[1], dir: 'right', module: data.modules[1], carried: false },
       ],
       boxes,
+      benches,
     },
   };
 }

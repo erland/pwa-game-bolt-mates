@@ -1,9 +1,14 @@
 import { DELTA, isDoorOpen, isExitOpen, isPressed, magnetTarget, tileAt } from '../core/rules';
 import type { Session } from '../core/session';
-import type { Pos, Robot } from '../core/types';
+import type { Module, Pos, Robot } from '../core/types';
 
 export const ROBOT_COLORS = ['#ff9f43', '#4dd4c6'];
 const CELL_COLOR = '#9be564';
+const BADGES: Partial<Record<Module, [string, string]>> = {
+  magnet: ['U', '#ff5a5a'],
+  piston: ['»', '#7db8ff'],
+  lift: ['⇧', '#ffe066'],
+};
 const DOOR_COLORS: Record<string, string> = { a: '#e8c547', b: '#c084fc', c: '#60a5fa', d: '#f472b6' };
 
 export class Renderer {
@@ -63,6 +68,19 @@ export class Renderer {
           const open = isExitOpen(board, state);
           this.rect(px + s * 0.1, py + s * 0.1, s * 0.8, s * 0.8, open ? '#1f5c3a' : '#3a3f4d');
           this.label('▲', px + s / 2, py + s / 2, s * 0.4, open ? '#7ee2a0' : '#6b7286');
+        } else if (tile.kind === 'hurdle') {
+          // A low striped bar across the way through.
+          const across = tileAt(board, { x: x - 1, y }).kind !== 'wall';
+          for (let k = 0; k < 6; k++) {
+            const color = k % 2 ? '#14171f' : '#ffe066';
+            if (across) this.rect(px + s * 0.36, py + (s * k) / 6, s * 0.28, s / 6, color);
+            else this.rect(px + (s * k) / 6, py + s * 0.36, s / 6, s * 0.28, color);
+          }
+        } else if (tile.kind === 'bench') {
+          this.rect(px + s * 0.08, py + s * 0.08, s * 0.84, s * 0.84, '#5a4a7a');
+          const lying = state.benches.find((b) => b.x === x && b.y === y)!.module;
+          const badge = BADGES[lying];
+          if (badge) this.label(badge[0], px + s / 2, py + s / 2, s * 0.6, badge[1]);
         } else if (tile.kind === 'tube') {
           const flat = ['tube', 'socket'].includes(tileAt(board, { x: x - 1, y }).kind) ||
             ['tube', 'socket'].includes(tileAt(board, { x: x + 1, y }).kind);
@@ -133,7 +151,18 @@ export class Renderer {
       ctx.stroke();
     }
 
-    state.robots.forEach((robot, i) => this.robot(robot, this.shown.robots[i], i, s, activeRobots.includes(i), now));
+    // A carried robot is drawn last, small and on top of its carrier.
+    [...state.robots.entries()]
+      .sort(([, a], [, b]) => Number(a.carried) - Number(b.carried))
+      .forEach(([i, robot]) => {
+        const at = this.shown.robots[i];
+        const scale = robot.carried ? 0.5 : 1;
+        ctx.save();
+        ctx.translate((at.x + 0.5) * s, (at.y + (robot.carried ? 0.22 : 0.5)) * s);
+        ctx.scale(scale, scale);
+        this.robot(robot, i, s, activeRobots.includes(i), now);
+        ctx.restore();
+      });
   }
 
   /** A battery: dim while loose, lit once it sits in a socket. */
@@ -157,10 +186,11 @@ export class Renderer {
     });
   }
 
-  private robot(robot: Robot, at: Pos, i: number, s: number, active: boolean, now: number): void {
+  /** Draws around the origin. */
+  private robot(robot: Robot, i: number, s: number, active: boolean, now: number): void {
     const ctx = this.ctx;
-    const cx = (at.x + 0.5) * s;
-    const cy = (at.y + 0.5) * s;
+    const cx = 0;
+    const cy = 0;
     const d = DELTA[robot.dir];
     if (active) {
       ctx.strokeStyle = '#fff';
@@ -180,11 +210,8 @@ export class Renderer {
       ctx.fill();
     }
     this.label(String(i + 1), cx - d.x * s * 0.16, cy - d.y * s * 0.16, s * 0.22, '#14171f');
-    if (robot.module === 'magnet') {
-      this.label('U', cx + s * 0.3, cy - s * 0.3, s * 0.34, '#ff5a5a');
-    } else if (robot.module === 'piston') {
-      this.label('»', cx + s * 0.3, cy - s * 0.3, s * 0.42, '#7db8ff');
-    }
+    const badge = BADGES[robot.module];
+    if (badge) this.label(badge[0], cx + s * 0.3, cy - s * 0.3, s * 0.38, badge[1]);
   }
 
   private rect(x: number, y: number, w: number, h: number, color: string): void {

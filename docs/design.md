@@ -19,7 +19,7 @@ En modul per robot, och vilka de får varierar mellan banorna. Knappen som anvä
 | Kolv | skjuter lådor flera rutor, tills de tar emot | ja |
 | Lykta | gör dolda block synliga och solida | nej |
 | Isstråle | gör golvet halt | nej |
-| Lyft | bär medspelaren över hinder | nej |
+| Lyft | bär medspelaren över hinder | ja |
 
 **Verkstad:** på vissa banor kan man byta modul mitt i banan, en robot åt gången, och ordningen
 ska spela roll.
@@ -34,7 +34,7 @@ Världar med cirka tio banor. Varje värld introducerar en modul och kombinerar 
 | 2 | Dragkampen | magneten drar loss en låda, den andra knuffar den till en knapp | klar |
 | 3 | Rörposten | magneten drar fram en kraftcell, kolven skjuter in den i ett rör | klar |
 | 4 | Stoppklossen | medspelaren står så att en skjuten låda stannar på knappen | klar |
-| 5 | Verkstaden | byte till lyft medan den andra håller strömknappen | |
+| 5 | Verkstaden | byte till lyft medan den andra håller strömknappen | klar |
 
 ### Ledtexter
 
@@ -104,9 +104,15 @@ När `Module` får nya värden eller en ny sorts ruta införs: uppdatera `bridge
   inte är ledig: vägg, grop, stängd dörr, robot eller annan låda. Den stannar inte av sig själv
   på ett uttag eller en knapp.
 - **Rör** (`=`): lådor och celler får plats, robotar inte. Magneten når in i röret.
-- Banan är klar när utgången är öppen och båda robotarna står på en utgång.
+- Banan är klar när utgången är öppen och båda robotarna står på en utgång. En buren robot räknas inte.
+- **Lyft:** Använd plockar upp kollegan framför roboten, och nästa gång sätts den ner framför.
+  Lyften når över en låg spärr, både för att plocka upp och sätta ner. Den burna roboten kan
+  inte göra något.
+- **Låg spärr** (`^`): varken robotar, lådor eller celler kommer förbi. Magneten når över.
+- **Verkstadsbänk** (`&`): roboten som står på bänken och trycker Använd byter modul med den som
+  ligger där. Den som bär någon sätter ner kollegan i stället för att byta.
 - Ångra och börja om är gemensamma för båda spelarna. Även en omstart kan ångras.
-- Verkstaden: modulen ligger redan i tillståndet, så ett byte kan ångras som allt annat.
+- Modulerna, även de på bänkarna, ingår i tillståndet, så ett byte kan ångras som allt annat.
 
 ## Ny bana
 
@@ -118,6 +124,7 @@ Lägg en JSON-fil i `src/levels/`, lägg till den i `src/levels/index.ts` och k�
 'a'-'d' knapp   'A'-'D' dörr för knappen med samma bokstav
 '%' kraftcell   '+' uttag (lika många som celler)
 '=' rör (bara lådor och celler)
+'^' låg spärr   '&' verkstadsbänk (modulen anges i "benches", i läsordning)
 ```
 
 `npm test` visar att banan går att lösa. `solve(board, state, allow)` kan förbjuda vissa drag

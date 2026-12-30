@@ -41,7 +41,7 @@ export function isDoorOpen(board: Board, state: State, p: Pos): boolean {
 function walkable(board: Board, state: State, p: Pos): boolean {
   const t = tileAt(board, p);
   if (t.kind === 'door') return isDoorOpen(board, state, p);
-  return t.kind === 'floor' || t.kind === 'exit' || t.kind === 'button' || t.kind === 'socket';
+  return t.kind === 'floor' || t.kind === 'exit' || t.kind === 'button' || t.kind === 'socket' || t.kind === 'bench';
 }
 
 /** Like `walkable`, but for boxes and cells, which also fit in tubes. */
@@ -67,6 +67,7 @@ function withBox(state: State, i: number, p: Pos): State {
 /** Walk one tile, pushing a single box if there is room behind it. A blocked robot only turns. */
 function move(board: Board, state: State, i: number, dir: Dir): State {
   const robot = state.robots[i];
+  if (robot.carried) return state;
   const target = step(robot, dir);
   const turned = robot.dir === dir ? state : withRobot(state, i, { ...robot, dir });
   if (!walkable(board, state, target) || robotAt(state, target) >= 0) return turned;
@@ -78,6 +79,8 @@ function move(board: Board, state: State, i: number, dir: Dir): State {
     if (!freeForBox(board, state, beyond)) return turned;
     next = withBox(next, box, beyond);
   }
+  const rider = state.robots[1 - i];
+  if (rider.carried) next = withRobot(next, 1 - i, { ...rider, ...target });
   return withRobot(next, i, { ...robot, ...target, dir });
 }
 
@@ -87,13 +90,14 @@ function move(board: Board, state: State, i: number, dir: Dir): State {
  */
 export function magnetTarget(board: Board, state: State, i: number): { box: number; distance: number } | null {
   const robot = state.robots[i];
-  if (robot.module !== 'magnet') return null;
+  if (robot.module !== 'magnet' || robot.carried) return null;
   for (let d = 1; ; d++) {
     const p = step(robot, robot.dir, d);
     const box = boxAt(state, p);
     if (box >= 0) return { box, distance: d };
     if (robotAt(state, p) >= 0) return null;
-    if (tileAt(board, p).kind !== 'pit' && !passable(board, state, p)) return null;
+    const kind = tileAt(board, p).kind;
+    if (kind !== 'pit' && kind !== 'hurdle' && !passable(board, state, p)) return null;
   }
 }
 
@@ -129,12 +133,54 @@ function punch(board: Board, state: State, i: number): State {
   return next;
 }
 
+/** Pick up the colleague in front, or put it down there. A low barrier in between is no obstacle. */
+function lift(board: Board, state: State, i: number): State {
+  const robot = state.robots[i];
+  const other = state.robots[1 - i];
+  let at = step(robot, robot.dir);
+  if (tileAt(board, at).kind === 'hurdle') at = step(at, robot.dir);
+
+  if (other.carried) {
+    if (!free(board, state, at)) return state;
+    return withRobot(state, 1 - i, { ...other, ...at, carried: false });
+  }
+  if (!same(other, at)) return state;
+  return withRobot(state, 1 - i, { ...other, x: robot.x, y: robot.y, carried: true });
+}
+
+const benchAt = (state: State, p: Pos): number => state.benches.findIndex((b) => same(b, p));
+
+/** Trade modules with the bench the robot stands on. */
+function swap(state: State, i: number, bench: number): State {
+  const robot = state.robots[i];
+  const offered = state.benches[bench].module;
+  if (offered === robot.module) return state;
+  const benches = state.benches.slice();
+  benches[bench] = { ...benches[bench], module: robot.module };
+  return { ...withRobot(state, i, { ...robot, module: offered }), benches };
+}
+
+/** Is there anything for this robot's "Använd" button to do, here and now? */
+export function canUse(state: State, i: number): boolean {
+  const robot = state.robots[i];
+  return !robot.carried && (robot.module !== 'none' || benchAt(state, robot) >= 0);
+}
+
 function use(board: Board, state: State, i: number): State {
-  switch (state.robots[i].module) {
+  const robot = state.robots[i];
+  if (robot.carried) return state;
+  // Carrying comes before swapping, so nobody can leave the lift with a colleague on its back.
+  if (state.robots[1 - i].carried) return lift(board, state, i);
+  const bench = benchAt(state, robot);
+  if (bench >= 0) return swap(state, i, bench);
+
+  switch (robot.module) {
     case 'magnet':
       return pull(board, state, i);
     case 'piston':
       return punch(board, state, i);
+    case 'lift':
+      return lift(board, state, i);
     case 'none':
       return state;
   }
@@ -147,7 +193,10 @@ export function apply(board: Board, state: State, robot: number, command: Comman
 
 /** True if anything moved. Just turning around is not worth an undo step. */
 export function hasProgressed(a: State, b: State): boolean {
-  return a.robots.some((r, i) => !same(r, b.robots[i])) || a.boxes.some((p, i) => !same(p, b.boxes[i]));
+  return (
+    a.robots.some((r, i) => !same(r, b.robots[i]) || r.module !== b.robots[i].module || r.carried !== b.robots[i].carried) ||
+    a.boxes.some((p, i) => !same(p, b.boxes[i]))
+  );
 }
 
 /** The exit opens once every socket holds a power cell. Levels without sockets are always open. */
@@ -157,5 +206,5 @@ export function isExitOpen(board: Board, state: State): boolean {
 }
 
 export function isSolved(board: Board, state: State): boolean {
-  return isExitOpen(board, state) && state.robots.every((r) => tileAt(board, r).kind === 'exit');
+  return isExitOpen(board, state) && state.robots.every((r) => !r.carried && tileAt(board, r).kind === 'exit');
 }

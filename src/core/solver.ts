@@ -10,9 +10,11 @@ const DIRS: Dir[] = ['up', 'down', 'left', 'right'];
 const COMMANDS: Command[] = [...DIRS.map((dir): Command => ({ type: 'move', dir })), { type: 'action' }];
 
 const key = (s: State): string =>
-  s.robots.map((r) => `${r.x},${r.y},${r.dir}`).join(';') +
+  s.robots.map((r) => `${r.x},${r.y},${r.dir},${r.module},${r.carried}`).join(';') +
   '|' +
-  s.boxes.map((b) => `${b.x},${b.y}${b.cell ? 'c' : ''}`).sort().join(';');
+  s.boxes.map((b) => `${b.x},${b.y}${b.cell ? 'c' : ''}`).sort().join(';') +
+  '|' +
+  s.benches.map((b) => b.module).join(';');
 
 /**
  * Breadth-first search for the shortest solution. Used by the tests to prove that levels are
@@ -23,20 +25,27 @@ export function solve(
   start: State,
   allow: (state: State, next: State, step: Step) => boolean = () => true,
 ): Step[] | null {
+  interface Node {
+    state: State;
+    step?: Step;
+    parent?: Node;
+  }
+  const pathTo = (node: Node): Step[] => (node.parent ? [...pathTo(node.parent), node.step!] : []);
   const seen = new Set([key(start)]);
-  const queue: { state: State; path: Step[] }[] = [{ state: start, path: [] }];
+  const queue: Node[] = [{ state: start }];
   for (let i = 0; i < queue.length; i++) {
-    const { state, path } = queue[i];
-    if (isSolved(board, state)) return path;
+    const node = queue[i];
+    const { state } = node;
+    if (isSolved(board, state)) return pathTo(node);
     for (let robot = 0; robot < 2; robot++) {
       for (const command of COMMANDS) {
         const next = apply(board, state, robot, command);
-        const s: Step = { robot, command };
-        if (next === state || !allow(state, next, s)) continue;
+        const step: Step = { robot, command };
+        if (next === state || !allow(state, next, step)) continue;
         const k = key(next);
         if (seen.has(k)) continue;
         seen.add(k);
-        queue.push({ state: next, path: [...path, s] });
+        queue.push({ state: next, step, parent: node });
       }
     }
   }

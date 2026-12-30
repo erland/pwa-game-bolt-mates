@@ -46,6 +46,7 @@ final class BoardNode: SKNode {
         }
         for (i, robot) in view.robots.enumerated() {
             drawRobot(robot, number: i, active: active.contains(i), in: robotNodes[i])
+            robotNodes[i].zPosition = robot.carried ? 4 : 3
             move(robotNodes[i], to: robot.position, snap: isNewLevel)
         }
     }
@@ -113,7 +114,7 @@ final class BoardNode: SKNode {
             case .pit:
                 node.addChild(square(s, Palette.pit))
                 node.addChild(bar(s, s * 0.14, Palette.pitEdge, y: s * 0.43))
-            case .floor, .exit, .socket, .button, .door:
+            case .floor, .exit, .socket, .hurdle, .bench, .button, .door:
                 node.addChild(square(s, Palette.floorEdge))
                 node.addChild(square(s - 2, Palette.floor))
             }
@@ -121,6 +122,25 @@ final class BoardNode: SKNode {
             let id = tile.id ?? ""
             let active = tile.active ?? false
             switch tile.kind {
+            case .hurdle:
+                // A low striped bar across the way through.
+                let across = view.tiles[i - 1].kind != .wall
+                for k in 0..<6 {
+                    let color = k % 2 == 0 ? Palette.lift : Palette.ink
+                    let offset = s * (CGFloat(k) - 2.5) / 6
+                    if across {
+                        node.addChild(bar(s * 0.28, s / 6, color, y: offset))
+                    } else {
+                        let stripe = bar(s / 6, s * 0.28, color, y: 0)
+                        stripe.position.x = offset
+                        node.addChild(stripe)
+                    }
+                }
+            case .bench:
+                node.addChild(square(s * 0.84, Palette.bench))
+                if let badge = badge(for: tile.module ?? "none", size: s * 0.6) {
+                    node.addChild(badge)
+                }
             case .exit:
                 node.addChild(square(s * 0.8, active ? Palette.exit : Palette.exitClosed))
                 node.addChild(label("▲", size: s * 0.4, color: active ? Palette.exitArrow : Palette.exitClosedArrow))
@@ -193,9 +213,23 @@ final class BoardNode: SKNode {
         node.addChild(bolt)
     }
 
-    private func drawRobot(_ robot: Robot, number: Int, active: Bool, in node: SKNode) {
-        node.removeAllChildren()
+    private func badge(for module: String, size: CGFloat) -> SKLabelNode? {
+        switch module {
+        case "magnet": return label("U", size: size, color: Palette.magnet)
+        case "piston": return label("»", size: size, color: Palette.piston)
+        case "lift": return label("⇧", size: size, color: Palette.lift)
+        default: return nil
+        }
+    }
+
+    private func drawRobot(_ robot: Robot, number: Int, active: Bool, in container: SKNode) {
+        container.removeAllChildren()
         let s = side
+        // A carried robot is small and sits on top of its carrier.
+        let node = SKNode()
+        node.setScale(robot.carried ? 0.5 : 1)
+        node.position.y = robot.carried ? s * 0.28 : 0
+        container.addChild(node)
         if active {
             let ring = SKShapeNode(circleOfRadius: s * 0.47)
             ring.strokeColor = .white
@@ -224,14 +258,9 @@ final class BoardNode: SKNode {
         digit.position = CGPoint(x: -dx * s * 0.16, y: -dy * s * 0.16)
         node.addChild(digit)
 
-        if robot.module == "magnet" {
-            let badge = label("U", size: s * 0.34, color: Palette.magnet)
-            badge.position = CGPoint(x: s * 0.3, y: s * 0.3)
-            node.addChild(badge)
-        } else if robot.module == "piston" {
-            let badge = label("»", size: s * 0.42, color: Palette.piston)
-            badge.position = CGPoint(x: s * 0.3, y: s * 0.3)
-            node.addChild(badge)
+        if let module = badge(for: robot.module, size: s * 0.38) {
+            module.position = CGPoint(x: s * 0.3, y: s * 0.3)
+            node.addChild(module)
         }
     }
 
