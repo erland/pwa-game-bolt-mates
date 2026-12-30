@@ -1,0 +1,123 @@
+import type { Board, Command, Dir, Pos, Robot, State, Tile } from './types';
+
+export const DELTA: Record<Dir, Pos> = {
+  up: { x: 0, y: -1 },
+  down: { x: 0, y: 1 },
+  left: { x: -1, y: 0 },
+  right: { x: 1, y: 0 },
+};
+
+const step = (p: Pos, dir: Dir, n = 1): Pos => ({
+  x: p.x + DELTA[dir].x * n,
+  y: p.y + DELTA[dir].y * n,
+});
+
+const same = (a: Pos, b: Pos): boolean => a.x === b.x && a.y === b.y;
+
+export function tileAt(board: Board, p: Pos): Tile {
+  if (p.x < 0 || p.y < 0 || p.x >= board.width || p.y >= board.height) return { kind: 'void' };
+  return board.tiles[p.y * board.width + p.x];
+}
+
+const boxAt = (state: State, p: Pos): number => state.boxes.findIndex((b) => same(b, p));
+const robotAt = (state: State, p: Pos): number => state.robots.findIndex((r) => same(r, p));
+const occupied = (state: State, p: Pos): boolean => boxAt(state, p) >= 0 || robotAt(state, p) >= 0;
+
+export function isPressed(board: Board, state: State, id: string): boolean {
+  const onButton = (p: Pos) => {
+    const t = tileAt(board, p);
+    return t.kind === 'button' && t.id === id;
+  };
+  return state.robots.some(onButton) || state.boxes.some(onButton);
+}
+
+/** A door also stays open while something stands in it, so nothing gets crushed. */
+export function isDoorOpen(board: Board, state: State, p: Pos): boolean {
+  const t = tileAt(board, p);
+  return t.kind === 'door' && (isPressed(board, state, t.id) || occupied(state, p));
+}
+
+/** Can a robot or box be on this tile, ignoring other robots and boxes? */
+function walkable(board: Board, state: State, p: Pos): boolean {
+  const t = tileAt(board, p);
+  if (t.kind === 'door') return isDoorOpen(board, state, p);
+  return t.kind === 'floor' || t.kind === 'exit' || t.kind === 'button';
+}
+
+const free = (board: Board, state: State, p: Pos): boolean => walkable(board, state, p) && !occupied(state, p);
+
+function withRobot(state: State, i: number, robot: Robot): State {
+  const robots: [Robot, Robot] = [state.robots[0], state.robots[1]];
+  robots[i] = robot;
+  return { ...state, robots };
+}
+
+function withBox(state: State, i: number, p: Pos): State {
+  const boxes = state.boxes.slice();
+  boxes[i] = p;
+  return { ...state, boxes };
+}
+
+/** Walk one tile, pushing a single box if there is room behind it. A blocked robot only turns. */
+function move(board: Board, state: State, i: number, dir: Dir): State {
+  const robot = state.robots[i];
+  const target = step(robot, dir);
+  const turned = robot.dir === dir ? state : withRobot(state, i, { ...robot, dir });
+  if (!walkable(board, state, target) || robotAt(state, target) >= 0) return turned;
+
+  const box = boxAt(state, target);
+  let next = turned;
+  if (box >= 0) {
+    const beyond = step(target, dir);
+    if (!free(board, state, beyond)) return turned;
+    next = withBox(next, box, beyond);
+  }
+  return withRobot(next, i, { ...robot, ...target, dir });
+}
+
+/**
+ * The box the magnet would grab: the first one in a straight line in front of the robot.
+ * The beam crosses pits but is stopped by walls, closed doors and robots.
+ */
+export function magnetTarget(board: Board, state: State, i: number): { box: number; distance: number } | null {
+  const robot = state.robots[i];
+  if (robot.module !== 'magnet') return null;
+  for (let d = 1; ; d++) {
+    const p = step(robot, robot.dir, d);
+    const box = boxAt(state, p);
+    if (box >= 0) return { box, distance: d };
+    if (robotAt(state, p) >= 0) return null;
+    if (tileAt(board, p).kind !== 'pit' && !walkable(board, state, p)) return null;
+  }
+}
+
+/** Pull the targeted box one tile. If it is already adjacent, the robot backs away and drags it along. */
+function pull(board: Board, state: State, i: number): State {
+  const target = magnetTarget(board, state, i);
+  if (!target) return state;
+  const robot = state.robots[i];
+  const boxPos = state.boxes[target.box];
+
+  if (target.distance === 1) {
+    const back = step(robot, robot.dir, -1);
+    if (!free(board, state, back)) return state;
+    return withBox(withRobot(state, i, { ...robot, ...back }), target.box, { x: robot.x, y: robot.y });
+  }
+  const closer = step(boxPos, robot.dir, -1);
+  if (!free(board, state, closer)) return state;
+  return withBox(state, target.box, closer);
+}
+
+/** Returns the same object when nothing at all happened. */
+export function apply(board: Board, state: State, robot: number, command: Command): State {
+  return command.type === 'move' ? move(board, state, robot, command.dir) : pull(board, state, robot);
+}
+
+/** True if anything moved. Just turning around is not worth an undo step. */
+export function hasProgressed(a: State, b: State): boolean {
+  return a.robots.some((r, i) => !same(r, b.robots[i])) || a.boxes.some((p, i) => !same(p, b.boxes[i]));
+}
+
+export function isSolved(board: Board, state: State): boolean {
+  return state.robots.every((r) => tileAt(board, r).kind === 'exit');
+}

@@ -1,0 +1,44 @@
+import type { Board, LevelData, Pos, State, Tile } from './types';
+
+/**
+ * Level legend:
+ *   ' ' void    '#' wall    '.' floor    '~' pit    '*' exit
+ *   '1' '2' robot start    '$' box
+ *   'a'-'d' button         'A'-'D' door opened by the button with the same letter
+ */
+export function parseLevel(data: LevelData): { board: Board; state: State } {
+  const height = data.rows.length;
+  const width = Math.max(...data.rows.map((r) => r.length));
+  const tiles: Tile[] = [];
+  const boxes: Pos[] = [];
+  const starts: Pos[] = [];
+
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const c = data.rows[y][x] ?? ' ';
+      let tile: Tile = { kind: 'floor' };
+      if (c === ' ') tile = { kind: 'void' };
+      else if (c === '#') tile = { kind: 'wall' };
+      else if (c === '~') tile = { kind: 'pit' };
+      else if (c === '*') tile = { kind: 'exit' };
+      else if (c >= 'a' && c <= 'd') tile = { kind: 'button', id: c };
+      else if (c >= 'A' && c <= 'D') tile = { kind: 'door', id: c.toLowerCase() };
+      else if (c === '1' || c === '2') starts[Number(c) - 1] = { x, y };
+      else if (c === '$') boxes.push({ x, y });
+      else if (c !== '.') throw new Error(`${data.id}: unknown tile '${c}'`);
+      tiles.push(tile);
+    }
+  }
+  if (!starts[0] || !starts[1]) throw new Error(`${data.id}: needs both '1' and '2'`);
+
+  return {
+    board: { id: data.id, name: data.name, hint: data.hint, width, height, tiles },
+    state: {
+      robots: [
+        { ...starts[0], dir: 'right', module: data.modules[0] },
+        { ...starts[1], dir: 'right', module: data.modules[1] },
+      ],
+      boxes,
+    },
+  };
+}

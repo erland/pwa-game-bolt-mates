@@ -1,0 +1,171 @@
+import { DELTA, isDoorOpen, isPressed, magnetTarget, tileAt } from '../core/rules';
+import type { Session } from '../core/session';
+import type { Pos, Robot } from '../core/types';
+
+export const ROBOT_COLORS = ['#ff9f43', '#4dd4c6'];
+const DOOR_COLORS: Record<string, string> = { a: '#e8c547', b: '#c084fc', c: '#60a5fa', d: '#f472b6' };
+
+export class Renderer {
+  private readonly ctx: CanvasRenderingContext2D;
+  /** Positions as drawn; they glide towards the real grid positions. */
+  private shown: { robots: Pos[]; boxes: Pos[] } = { robots: [], boxes: [] };
+  private session: Session | null = null;
+  private last = 0;
+
+  constructor(private readonly canvas: HTMLCanvasElement) {
+    this.ctx = canvas.getContext('2d')!;
+  }
+
+  draw(session: Session, activeRobots: number[], now: number): void {
+    const dt = Math.min(now - this.last, 50);
+    this.last = now;
+    const { board, state } = session;
+    if (session !== this.session) {
+      this.session = session;
+      this.shown = { robots: state.robots.map((p) => ({ ...p })), boxes: state.boxes.map((p) => ({ ...p })) };
+    }
+    this.glide(this.shown.robots, state.robots, dt);
+    this.glide(this.shown.boxes, state.boxes, dt);
+
+    const dpr = window.devicePixelRatio || 1;
+    const { clientWidth: w, clientHeight: h } = this.canvas;
+    if (this.canvas.width !== Math.round(w * dpr) || this.canvas.height !== Math.round(h * dpr)) {
+      this.canvas.width = Math.round(w * dpr);
+      this.canvas.height = Math.round(h * dpr);
+    }
+    const ctx = this.ctx;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    const s = Math.floor(Math.min(w / board.width, h / board.height));
+    ctx.translate(Math.round((w - s * board.width) / 2), Math.round((h - s * board.height) / 2));
+
+    for (let y = 0; y < board.height; y++) {
+      for (let x = 0; x < board.width; x++) {
+        const tile = tileAt(board, { x, y });
+        const px = x * s;
+        const py = y * s;
+        if (tile.kind === 'void') continue;
+        if (tile.kind === 'wall') {
+          this.rect(px, py, s, s, '#3b4254');
+          this.rect(px, py, s, s * 0.18, '#4a5268');
+          continue;
+        }
+        if (tile.kind === 'pit') {
+          this.rect(px, py, s, s, '#07080b');
+          this.rect(px, py, s, s * 0.14, '#1b1f2a');
+          continue;
+        }
+        this.rect(px, py, s, s, '#232835');
+        this.rect(px + 1, py + 1, s - 2, s - 2, '#272d3c');
+        if (tile.kind === 'exit') {
+          this.rect(px + s * 0.1, py + s * 0.1, s * 0.8, s * 0.8, '#1f5c3a');
+          this.label('▲', px + s / 2, py + s / 2, s * 0.4, '#7ee2a0');
+        } else if (tile.kind === 'button') {
+          const pressed = isPressed(board, state, tile.id);
+          ctx.beginPath();
+          ctx.arc(px + s / 2, py + s / 2, s * (pressed ? 0.3 : 0.36), 0, Math.PI * 2);
+          ctx.fillStyle = DOOR_COLORS[tile.id];
+          ctx.fill();
+          this.label(tile.id.toUpperCase(), px + s / 2, py + s / 2, s * 0.34, '#14171f');
+        } else if (tile.kind === 'door') {
+          const color = DOOR_COLORS[tile.id];
+          if (isDoorOpen(board, state, { x, y })) {
+            ctx.strokeStyle = color;
+            ctx.lineWidth = s * 0.06;
+            ctx.setLineDash([s * 0.12, s * 0.1]);
+            ctx.strokeRect(px + s * 0.08, py + s * 0.08, s * 0.84, s * 0.84);
+            ctx.setLineDash([]);
+          } else {
+            this.rect(px + s * 0.04, py + s * 0.04, s * 0.92, s * 0.92, color);
+            this.label(tile.id.toUpperCase(), px + s / 2, py + s / 2, s * 0.5, '#14171f');
+          }
+        }
+      }
+    }
+
+    state.robots.forEach((robot, i) => {
+      const target = magnetTarget(board, state, i);
+      if (!target || !activeRobots.includes(i)) return;
+      const d = DELTA[robot.dir];
+      const from = this.shown.robots[i];
+      ctx.strokeStyle = 'rgba(255, 90, 90, 0.75)';
+      ctx.lineWidth = s * 0.08;
+      ctx.setLineDash([s * 0.15, s * 0.12]);
+      ctx.lineDashOffset = -now / 40;
+      ctx.beginPath();
+      ctx.moveTo((from.x + 0.5) * s, (from.y + 0.5) * s);
+      ctx.lineTo((from.x + 0.5 + d.x * target.distance) * s, (from.y + 0.5 + d.y * target.distance) * s);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    });
+
+    for (const box of this.shown.boxes) {
+      const px = box.x * s + s * 0.1;
+      const py = box.y * s + s * 0.1;
+      const b = s * 0.8;
+      this.rect(px, py, b, b, '#a9713d');
+      ctx.strokeStyle = '#6e4522';
+      ctx.lineWidth = s * 0.07;
+      ctx.strokeRect(px + s * 0.04, py + s * 0.04, b - s * 0.08, b - s * 0.08);
+      ctx.beginPath();
+      ctx.moveTo(px + s * 0.08, py + s * 0.08);
+      ctx.lineTo(px + b - s * 0.08, py + b - s * 0.08);
+      ctx.stroke();
+    }
+
+    state.robots.forEach((robot, i) => this.robot(robot, this.shown.robots[i], i, s, activeRobots.includes(i), now));
+  }
+
+  private glide(shown: Pos[], target: Pos[], dt: number): void {
+    const max = dt / 90; // tiles per frame
+    target.forEach((t, i) => {
+      const p = shown[i];
+      // Undo and restart can jump far; snap instead of sliding through walls.
+      if (Math.abs(t.x - p.x) + Math.abs(t.y - p.y) > 1.5) Object.assign(p, { x: t.x, y: t.y });
+      p.x += Math.max(-max, Math.min(max, t.x - p.x));
+      p.y += Math.max(-max, Math.min(max, t.y - p.y));
+    });
+  }
+
+  private robot(robot: Robot, at: Pos, i: number, s: number, active: boolean, now: number): void {
+    const ctx = this.ctx;
+    const cx = (at.x + 0.5) * s;
+    const cy = (at.y + 0.5) * s;
+    const d = DELTA[robot.dir];
+    if (active) {
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = s * 0.05;
+      ctx.beginPath();
+      ctx.arc(cx, cy, s * (0.47 + Math.sin(now / 220) * 0.015), 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.fillStyle = ROBOT_COLORS[i];
+    ctx.beginPath();
+    ctx.roundRect(cx - s * 0.33, cy - s * 0.33, s * 0.66, s * 0.66, s * 0.16);
+    ctx.fill();
+    for (const side of [-1, 1]) {
+      ctx.fillStyle = '#14171f';
+      ctx.beginPath();
+      ctx.arc(cx + d.x * s * 0.14 - d.y * side * s * 0.13, cy + d.y * s * 0.14 + d.x * side * s * 0.13, s * 0.07, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    this.label(String(i + 1), cx - d.x * s * 0.16, cy - d.y * s * 0.16, s * 0.22, '#14171f');
+    if (robot.module === 'magnet') {
+      this.label('U', cx + s * 0.3, cy - s * 0.3, s * 0.34, '#ff5a5a');
+    }
+  }
+
+  private rect(x: number, y: number, w: number, h: number, color: string): void {
+    this.ctx.fillStyle = color;
+    this.ctx.fillRect(x, y, w, h);
+  }
+
+  private label(text: string, x: number, y: number, size: number, color: string): void {
+    const ctx = this.ctx;
+    ctx.fillStyle = color;
+    ctx.font = `700 ${size}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, x, y);
+  }
+}

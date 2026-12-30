@@ -1,0 +1,15 @@
+{
+  "id": "02",
+  "name": "Dragkampen",
+  "hint": "Magneten når över gropen. Lådan måste upp på knappen.",
+  "modules": ["magnet", "none"],
+  "rows": [
+    "############",
+    "#####$######",
+    "#2.......A*#",
+    "#.......a###",
+    "#~~~~~~~~###",
+    "#1.......A*#",
+    "############"
+  ]
+}
