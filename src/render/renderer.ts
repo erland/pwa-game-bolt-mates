@@ -3,8 +3,6 @@ import type { Session } from '../core/session';
 import type { Pos, Robot } from '../core/types';
 import { sprite } from './sprites';
 
-export const ROBOT_COLORS = ['#ff9f43', '#4dd4c6'];
-const DOOR_COLORS: Record<string, string> = { a: '#e8c547', b: '#c084fc', c: '#60a5fa', d: '#f472b6' };
 
 /** How far a drawing that faces down has to turn to face each way. */
 const HEADINGS = { down: 0, left: Math.PI / 2, up: Math.PI, right: -Math.PI / 2 };
@@ -102,73 +100,36 @@ export class Renderer {
         if (tileAt(board, { x, y: y - 1 }).kind === 'wall') this.rect(px, py, s, s * 0.1, 'rgba(40, 18, 8, 0.3)');
         if (tileAt(board, { x: x - 1, y }).kind === 'wall') this.rect(px, py, s * 0.1, s, 'rgba(40, 18, 8, 0.3)');
         const mid = { x: px + s / 2, y: py + s / 2 };
-        const circle = (r: number, color: string, width = 0) => {
-          ctx.beginPath();
-          ctx.arc(mid.x, mid.y, s * r, 0, Math.PI * 2);
-          if (width) {
-            ctx.strokeStyle = color;
-            ctx.lineWidth = s * width;
-            ctx.stroke();
-          } else {
-            ctx.fillStyle = color;
-            ctx.fill();
-          }
-        };
+        const solid = (ox: number, oy: number) => tileAt(board, { x: x + ox, y: y + oy }).kind === 'wall';
         if (kind === 'fire') {
-          this.rect(px + 1, py + 1, s - 2, s - 2, '#5c1f14');
-          const flicker = Math.sin(now / 120 + x * 3 + y) * 0.04;
-          this.label('▲', mid.x - s * 0.18, mid.y + s * 0.1, s * (0.5 + flicker), '#ff6b35');
-          this.label('▲', mid.x + s * 0.18, mid.y + s * 0.1, s * (0.5 - flicker), '#ff6b35');
-          this.label('▲', mid.x, mid.y, s * (0.7 + flicker), '#ffc43d');
+          this.image(`fire-${Math.floor(now / 130 + x + y) % 3}`, px, py, s);
+          this.glow(mid.x, mid.y, s * 0.8, '255, 140, 40', 0.2 + Math.sin(now / 130 + x) * 0.07);
         } else if (kind === 'ice') {
-          this.rect(px + 1, py + 1, s - 2, s - 2, '#9fcde6');
-          this.rect(px + s * 0.2, py + s * 0.25, s * 0.35, s * 0.07, '#e8f7ff');
-          this.rect(px + s * 0.45, py + s * 0.65, s * 0.35, s * 0.07, '#e8f7ff');
+          this.image('ice', px, py, s);
         } else if (kind === 'crack') {
-          ctx.strokeStyle = '#8a93ab';
-          ctx.lineWidth = s * 0.05;
-          ctx.beginPath();
-          for (const [ax, ay, bx, by] of [[0.1, 0.3, 0.45, 0.5], [0.45, 0.5, 0.6, 0.15], [0.45, 0.5, 0.55, 0.9], [0.55, 0.65, 0.9, 0.55]]) {
-            ctx.moveTo(px + s * ax, py + s * ay);
-            ctx.lineTo(px + s * bx, py + s * by);
-          }
-          ctx.stroke();
+          this.image('crack', px, py, s);
         } else if (kind === 'vent') {
-          this.rect(px, py, s, s, '#3b4254');
-          for (let k = 0; k < 3; k++) this.rect(px, py + s * (0.3 + k * 0.16), s, s * 0.08, '#0d0f14');
+          this.image('vent', px, py, s);
         } else if (kind === 'shrinker') {
-          this.rect(px + s * 0.08, py + s * 0.08, s * 0.84, s * 0.84, '#6d3fa0');
-          this.label('⇲', mid.x, mid.y, s * 0.65, '#f0dcff');
+          this.image('shrinker', px, py, s);
         } else if (kind === 'teleport') {
-          circle(0.38, '#35d0ff', 0.07);
-          circle(0.22 + Math.sin(now / 260) * 0.03, '#35d0ff', 0.05);
-          circle(0.08, '#d8f6ff');
-        } else if (kind === 'sensor' && tile.kind === 'sensor') {
-          this.rect(px + s * 0.1, py + s * 0.1, s * 0.8, s * 0.8, ROBOT_COLORS[tile.robot]);
-          this.rect(px + s * 0.2, py + s * 0.2, s * 0.6, s * 0.6, '#5b4438');
-          this.label('D', mid.x, mid.y, s * 0.42, DOOR_COLORS.d);
+          this.image('teleport', px, py, s);
+          this.turned('teleport-swirl', mid.x, mid.y, s, now / 500);
+        } else if (tile.kind === 'sensor') {
+          this.image(`sensor-${tile.robot + 1}`, px, py, s);
         } else if (tile.kind === 'emitter') {
-          const d = DELTA[tile.dir];
-          this.rect(px, py, s, s, '#3b4254');
-          circle(0.26, '#14171f');
-          this.rect(mid.x + d.x * s * 0.3 - s * 0.12, mid.y + d.y * s * 0.3 - s * 0.12, s * 0.24, s * 0.24, '#ff3b3b');
-        }
-        if (tile.kind === 'exit') {
+          this.turned('emitter', mid.x, mid.y, s, Math.atan2(DELTA[tile.dir].y, DELTA[tile.dir].x));
+        } else if (tile.kind === 'exit') {
           const open = isExitOpen(board, state);
           this.image(open ? 'exit-on' : 'exit-off', px, py, s);
           if (open) this.glow(mid.x, mid.y, s * 0.6, '150, 255, 140', 0.25 + Math.sin(now / 300) * 0.1);
         } else if (tile.kind === 'hurdle') {
-          // A low striped bar across the way through.
-          const across = tileAt(board, { x: x - 1, y }).kind !== 'wall';
-          for (let k = 0; k < 6; k++) {
-            const color = k % 2 ? '#14171f' : '#ffe066';
-            if (across) this.rect(px + s * 0.36, py + (s * k) / 6, s * 0.28, s / 6, color);
-            else this.rect(px + (s * k) / 6, py + s * 0.36, s / 6, s * 0.28, color);
-          }
+          // Turned a quarter when the way through runs up and down.
+          this.turned('hurdle', mid.x, mid.y, s, solid(-1, 0) && solid(1, 0) ? Math.PI / 2 : 0);
         } else if (tile.kind === 'bench') {
-          this.rect(px + s * 0.08, py + s * 0.08, s * 0.84, s * 0.84, '#5a4a7a');
+          this.image('bench', px, py, s);
           const lying = state.benches.find((b) => b.x === x && b.y === y)!.module;
-          if (lying !== 'none') this.image(`module-${lying}`, px + s * 0.18, py + s * 0.18, s * 0.64);
+          if (lying !== 'none') this.image(`module-${lying}`, px + s * 0.22, py + s * 0.22, s * 0.56);
         } else if (tile.kind === 'tube') {
           const flat = ['tube', 'socket'].includes(tileAt(board, { x: x - 1, y }).kind) ||
             ['tube', 'socket'].includes(tileAt(board, { x: x + 1, y }).kind);
@@ -199,10 +160,13 @@ export class Renderer {
       ctx.setLineDash([]);
     });
 
+    // A red beam with a hot core.
     for (const beam of laserBeams(board, state)) {
-      const thick = s * (0.12 + Math.sin(now / 60) * 0.02);
-      if (beam.horizontal) this.rect(beam.x * s, (beam.y + 0.5) * s - thick / 2, s, thick, 'rgba(255, 59, 59, 0.85)');
-      else this.rect((beam.x + 0.5) * s - thick / 2, beam.y * s, thick, s, 'rgba(255, 59, 59, 0.85)');
+      for (const [width, color] of [[0.16 + Math.sin(now / 60) * 0.025, 'rgba(255, 59, 59, 0.75)'], [0.05, '#ffe3e3']] as const) {
+        const thick = s * width;
+        if (beam.horizontal) this.rect(beam.x * s, (beam.y + 0.5) * s - thick / 2, s, thick, color);
+        else this.rect((beam.x + 0.5) * s - thick / 2, beam.y * s, thick, s, color);
+      }
     }
 
     // A crate burnt up in a fire takes its drawn position with it.
@@ -215,10 +179,7 @@ export class Renderer {
         if (seated) this.glow((box.x + 0.5) * s, (box.y + 0.5) * s, s * 0.7, '180, 255, 120', 0.3 + Math.sin(now / 250) * 0.12);
         this.image(seated ? 'cell-lit' : 'cell', px + s * 0.05, py, s * 0.9);
       } else if (state.boxes[i].glass) {
-        this.rect(px + s * 0.1, py + s * 0.1, s * 0.8, s * 0.8, 'rgba(190, 235, 255, 0.35)');
-        ctx.strokeStyle = '#d8f6ff';
-        ctx.lineWidth = s * 0.07;
-        ctx.strokeRect(px + s * 0.14, py + s * 0.14, s * 0.72, s * 0.72);
+        this.image('glass', px + s * 0.04, py + s * 0.03, s * 0.92);
       } else {
         this.image('crate', px + s * 0.04, py + s * 0.03, s * 0.92);
       }
@@ -278,6 +239,15 @@ export class Renderer {
     ctx.globalAlpha = 1 - now;
     this.image(`door-${id}-tag`, px, py, s);
     ctx.globalAlpha = 1;
+  }
+
+  /** A drawing turned around its own centre. */
+  private turned(name: string, x: number, y: number, size: number, angle: number): void {
+    this.ctx.save();
+    this.ctx.translate(x, y);
+    this.ctx.rotate(angle);
+    this.image(name, -size / 2, -size / 2, size);
+    this.ctx.restore();
   }
 
   private image(name: string, x: number, y: number, size: number): void {
