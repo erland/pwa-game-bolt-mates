@@ -1,6 +1,7 @@
 import './style.css';
 import { canUse } from './core/rules';
 import { Session } from './core/session';
+import type { Dir } from './core/types';
 import type { InputAction } from './input/actions';
 import { createGamepadPoller } from './input/gamepad';
 import { bindKeyboard } from './input/keyboard';
@@ -96,8 +97,8 @@ function open(screen: Screen): void {
   }
   if (screen.help && app.classList.contains('touch')) {
     const help = coop()
-      ? 'Tryck på din robot för att använda modulen.'
-      : 'Tryck på en robot för att välja den. Tryck igen för att använda modulen.';
+      ? 'Svep från din robot för att köra den. Tryck på den för att använda modulen.'
+      : 'Svep från en robot för att köra den. Tryck på den för att välja, och igen för att använda modulen.';
     panel.append(Object.assign(document.createElement('p'), { textContent: help }));
   }
   overlay.append(panel);
@@ -255,7 +256,18 @@ function tap(x: number, y: number): void {
   else handle(robot === active ? { type: 'action', player: 0 } : { type: 'switch' });
 }
 
-bindTouch(app, canvas, handle, () => active, tap);
+/** A swipe that begins on a robot moves that one, selecting it first; elsewhere the selected one. */
+function swipe(x: number, y: number, dir: Dir): void {
+  const robot = renderer.robotNear(x, y);
+  if (coop()) {
+    handle({ type: 'dir', player: robot ?? active, dir });
+    return;
+  }
+  if (robot !== null && robot !== active) handle({ type: 'switch' });
+  handle({ type: 'dir', player: 0, dir });
+}
+
+bindTouch(app, canvas, handle, tap, swipe);
 const pollGamepads = createGamepadPoller(handle, () => {
   if (!menuOpen()) return false;
   (document.activeElement as HTMLElement | null)?.click();
