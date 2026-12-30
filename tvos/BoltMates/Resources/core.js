@@ -504,7 +504,7 @@ var BoltMates = (function(exports) {
 			return isSolved(this.board, this.state);
 		}
 		get canUndo() {
-			return this.history.length > 0;
+			return this.history.length > 0 && !this.state.lost;
 		}
 		get moves() {
 			return this.history.length;
@@ -518,13 +518,16 @@ var BoltMates = (function(exports) {
 			this.state = next;
 			return true;
 		}
+		/** A destroyed robot cannot be undone: the level has to be played again. */
 		undo() {
+			if (this.state.lost) return;
 			this.state = this.history.pop() ?? this.state;
 		}
-		/** Restarting is itself undoable, so a stray button press costs nothing. */
+		/** Restarting is itself undoable, so a stray button press costs nothing. Not after a loss. */
 		restart() {
 			if (!hasProgressed(this.initial, this.state)) return;
-			this.history.push(this.state);
+			if (this.state.lost) this.history = [];
+			else this.history.push(this.state);
 			this.state = this.initial;
 		}
 	};

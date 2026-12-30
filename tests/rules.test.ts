@@ -203,13 +203,17 @@ describe('workbench', () => {
 const down = { type: 'move', dir: 'down' } as const;
 
 describe('fire', () => {
-  it('destroys a robot, and only undo helps', () => {
+  it('destroys a robot, and the level has to be restarted', () => {
     const s = new Session(level(['1!.', '2..']));
     s.command(0, right);
     expect(s.state.lost).toBe('fire');
     expect(s.command(1, right)).toBe(false);
+    expect(s.canUndo).toBe(false);
     s.undo();
+    expect(s.state.lost).toBe('fire');
+    s.restart();
     expect(s.state.lost).toBeNull();
+    expect(s.canUndo).toBe(false);
   });
 
   it('is smothered by a crate but never takes a cell', () => {

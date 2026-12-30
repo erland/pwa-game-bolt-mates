@@ -107,24 +107,16 @@ final class GameScene: SKScene {
     }
 
     private func showLostMenu(byFire: Bool) {
-        let undo: () -> Void = { [weak self] in
+        let again: () -> Void = { [weak self] in
             guard let self else { return }
-            self.game = self.core.undo()
+            self.game = self.core.restart()
             self.closeMenu()
             self.refresh()
         }
         open(MenuNode(
             title: byFire ? "Roboten brann upp!" : "Lasern träffade!",
-            items: [
-                MenuNode.Item(title: "Ångra", choose: undo),
-                MenuNode.Item(title: "Börja om") { [weak self] in
-                    guard let self else { return }
-                    self.game = self.core.restart()
-                    self.closeMenu()
-                    self.refresh()
-                },
-            ],
-            footer: "", size: size, back: undo
+            items: [MenuNode.Item(title: "Börja om", choose: again)],
+            footer: "", size: size, back: again
         ))
     }
 

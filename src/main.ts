@@ -178,19 +178,15 @@ function won(): void {
 }
 
 function lost(): void {
-  const recover = (how: () => void) => () => {
-    how();
+  const again = () => {
+    session.restart();
     close();
     refresh();
   };
-  const undo = recover(() => session.undo());
   open({
     title: session.state.lost === 'fire' ? 'Roboten brann upp!' : 'Lasern träffade!',
-    back: undo,
-    buttons: [
-      ['Ångra', undo],
-      ['Börja om', recover(() => session.restart())],
-    ],
+    back: again,
+    buttons: [['Börja om', again]],
   });
 }
 

@@ -6,7 +6,7 @@ Rutnätsbaserat samarbetspussel, Sokoban-inspirerat, med enkel grafik. Två små
 en nedstängd fabrik: få kraftcellerna på plats och ta er båda till utgången.
 
 - 1–2 spelare. Ensam växlar man robot med en knapp.
-- Ångra finns från början.
+- Ångra finns från början. En förstörd robot går däremot inte att ångra.
 - Målplattform är Apple TV. Det normala är handkontroll, men det går även att spela med Siri-fjärrkontrollen.
 
 ### Moduler
@@ -133,7 +133,7 @@ Webben och tvOS har samma flöde:
   ventiler (`:`) och bräcker inte sprucket golv, men kan inte knuffa eller använda sin modul.
 - **Teleport** (`o`, två stycken): den som går eller knuffas in kommer ut ur den andra, om den är ledig.
 - **Sprucket golv** (`x`): rasar till en grop när en stor robot, en låda eller en cell lämnar det.
-- En förstörd robot går bara att få tillbaka med Ångra eller Börja om.
+- Förstörs en robot får man börja om banan. Det går inte att ångra, annars blir hindren för lätta.
 - Banan är klar när utgången är öppen och båda robotarna står på en utgång. En buren robot räknas inte.
 - **Lyft:** Använd plockar upp kollegan framför roboten, och nästa gång sätts den ner framför.
   Lyften når över en låg spärr, både för att plocka upp och sätta ner. Den burna roboten kan
@@ -141,7 +141,8 @@ Webben och tvOS har samma flöde:
 - **Låg spärr** (`^`): varken robotar, lådor eller celler kommer förbi. Magneten når över.
 - **Verkstadsbänk** (`&`): roboten som står på bänken och trycker Använd byter modul med den som
   ligger där. Den som bär någon sätter ner kollegan i stället för att byta.
-- Ångra och börja om är gemensamma för båda spelarna. Även en omstart kan ångras.
+- Ångra och börja om är gemensamma för båda spelarna. Även en omstart kan ångras,
+  utom efter att en robot har förstörts.
 - Modulerna, även de på bänkarna, ingår i tillståndet, så ett byte kan ångras som allt annat.
 
 ## Ny bana
