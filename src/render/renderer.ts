@@ -17,6 +17,8 @@ export class Renderer {
   private shown: { robots: Pos[]; boxes: Pos[] } = { robots: [], boxes: [] };
   private session: Session | null = null;
   private last = 0;
+  /** Where the board was last drawn inside the canvas, in CSS pixels. */
+  private layout = { x: 0, y: 0, size: 0 };
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d')!;
@@ -44,7 +46,8 @@ export class Renderer {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
     const s = Math.floor(Math.min(w / board.width, h / board.height));
-    ctx.translate(Math.round((w - s * board.width) / 2), Math.round((h - s * board.height) / 2));
+    this.layout = { x: Math.round((w - s * board.width) / 2), y: Math.round((h - s * board.height) / 2), size: s };
+    ctx.translate(this.layout.x, this.layout.y);
 
     for (let y = 0; y < board.height; y++) {
       for (let x = 0; x < board.width; x++) {
@@ -172,6 +175,24 @@ export class Renderer {
     this.rect(x + s * 0.4, y + s * 0.12, s * 0.2, s * 0.1, '#c9ced9');
     this.rect(x + s * 0.25, y + s * 0.2, s * 0.5, s * 0.66, seated ? CELL_COLOR : '#3f6b4f');
     this.label('⚡', x + s / 2, y + s * 0.53, s * 0.36, '#14171f');
+  }
+
+  /**
+   * The robot under a finger, given in canvas coordinates. The target is at least 48 px wide, since
+   * tiles get small on a phone. A carried robot cannot do anything, so its carrier is picked.
+   */
+  robotNear(px: number, py: number): number | null {
+    const { x, y, size } = this.layout;
+    let best: number | null = null;
+    let reach = Math.max(size * 0.7, 24);
+    this.session?.state.robots.forEach((robot, i) => {
+      const distance = Math.hypot(px - x - (robot.x + 0.5) * size, py - y - (robot.y + 0.5) * size);
+      if (!robot.carried && distance <= reach) {
+        best = i;
+        reach = distance;
+      }
+    });
+    return best;
   }
 
   private glide(shown: Pos[], target: Pos[], dt: number, slides = false): void {
