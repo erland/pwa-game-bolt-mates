@@ -36,24 +36,50 @@ var BoltMates = (function(exports) {
 			const t = tileAt(board, p);
 			return t.kind === "button" && t.id === id;
 		};
-		return state.robots.some(onButton) || state.boxes.some(onButton);
+		const onPlate = (r, i) => {
+			const t = tileAt(board, r);
+			return id === "d" && t.kind === "sensor" && t.robot === i;
+		};
+		return state.robots.some(onButton) || state.boxes.some(onButton) || state.robots.some(onPlate);
 	}
 	/** A door also stays open while something stands in it, so nothing gets crushed. */
 	function isDoorOpen(board, state, p) {
 		const t = tileAt(board, p);
 		return t.kind === "door" && (isPressed(board, state, t.id) || occupied(state, p));
 	}
-	/** Can a robot or box be on this tile, ignoring other robots and boxes? */
-	function walkable(board, state, p) {
-		const t = tileAt(board, p);
-		if (t.kind === "door") return isDoorOpen(board, state, p);
-		return t.kind === "floor" || t.kind === "exit" || t.kind === "button" || t.kind === "socket" || t.kind === "bench";
+	var indexOf = (board, p) => p.y * board.width + p.x;
+	/** The kind of a tile as it is now: a smothered fire is floor and a broken floor is a pit. */
+	function kindAt(board, state, p) {
+		const kind = tileAt(board, p).kind;
+		if (kind === "fire" && state.doused.includes(indexOf(board, p))) return "floor";
+		if (kind === "crack" && state.broken.includes(indexOf(board, p))) return "pit";
+		return kind;
+	}
+	var GROUND = /* @__PURE__ */ new Set([
+		"floor",
+		"exit",
+		"button",
+		"socket",
+		"bench",
+		"fire",
+		"ice",
+		"crack",
+		"shrinker",
+		"teleport",
+		"sensor"
+	]);
+	/** Can a robot of this size be on this tile, ignoring other robots and boxes? Fire lets it in. */
+	function walkable(board, state, p, small = false) {
+		const kind = kindAt(board, state, p);
+		if (kind === "door") return isDoorOpen(board, state, p);
+		if (kind === "vent") return small;
+		return GROUND.has(kind);
 	}
 	/** Like `walkable`, but for boxes and cells, which also fit in tubes. */
-	var passable = (board, state, p) => tileAt(board, p).kind === "tube" || walkable(board, state, p);
-	/** Free for a robot, and for a box or cell, respectively. */
-	var free = (board, state, p) => walkable(board, state, p) && !occupied(state, p);
-	var freeForBox = (board, state, p) => passable(board, state, p) && !occupied(state, p);
+	var passable = (board, state, p) => kindAt(board, state, p) === "tube" || walkable(board, state, p);
+	/** Free for a robot, and for a box or cell, respectively. A power cell never goes into fire. */
+	var free = (board, state, p, small = false) => walkable(board, state, p, small) && !occupied(state, p);
+	var freeForBox = (board, state, p, box) => passable(board, state, p) && !occupied(state, p) && !(box.cell && kindAt(board, state, p) === "fire");
 	function withRobot(state, i, robot) {
 		const robots = [state.robots[0], state.robots[1]];
 		robots[i] = robot;
@@ -74,6 +100,93 @@ var BoltMates = (function(exports) {
 			boxes
 		};
 	}
+	/** A cracked floor falls in when something heavy leaves it. */
+	function leave(board, state, p, small = false) {
+		if (small || kindAt(board, state, p) !== "crack") return state;
+		return {
+			...state,
+			broken: [...state.broken, indexOf(board, p)].sort((a, b) => a - b)
+		};
+	}
+	/** The other end of a teleport, if there is room there. */
+	function teleportFrom(board, state, p) {
+		if (kindAt(board, state, p) !== "teleport") return null;
+		const i = board.tiles.findIndex((t, n) => t.kind === "teleport" && n !== indexOf(board, p));
+		const other = {
+			x: i % board.width,
+			y: Math.floor(i / board.width)
+		};
+		return occupied(state, other) ? null : other;
+	}
+	/**
+	* A box or cell has just arrived on its tile: fire takes a crate (and goes out) and a teleport
+	* sends it on. Either way its journey ends there.
+	*/
+	function land(board, state, i) {
+		const at = state.boxes[i];
+		if (kindAt(board, state, at) === "fire") {
+			const doused = [...state.doused, indexOf(board, at)].sort((a, b) => a - b);
+			return {
+				state: {
+					...state,
+					boxes: state.boxes.filter((_, n) => n !== i),
+					doused
+				},
+				stopped: true
+			};
+		}
+		const other = teleportFrom(board, state, at);
+		return other ? {
+			state: withBox(state, i, other),
+			stopped: true
+		} : {
+			state,
+			stopped: false
+		};
+	}
+	/**
+	* Send a box that has room in front of it one tile, and on for as long as it is on ice, or until
+	* something is in the way if a piston punched it.
+	*/
+	function sendBox(board, state, i, dir, punched) {
+		let next = state;
+		for (;;) {
+			const from = next.boxes[i];
+			const to = step(from, dir);
+			if (!freeForBox(board, next, to, from)) return next;
+			const landed = land(board, withBox(leave(board, next, from), i, to), i);
+			next = landed.state;
+			if (landed.stopped || !(punched || kindAt(board, next, to) === "ice")) return next;
+		}
+	}
+	/** Walk onto a free tile, then slide, teleport, burn or change size, as the floor has it. */
+	function walk(board, state, i, dir) {
+		let next = state;
+		for (;;) {
+			const robot = next.robots[i];
+			const to = step(robot, dir);
+			next = withRobot(leave(board, next, robot, robot.small), i, {
+				...robot,
+				...to,
+				dir
+			});
+			const kind = kindAt(board, next, to);
+			if (kind === "fire") return {
+				...next,
+				lost: "fire"
+			};
+			const other = teleportFrom(board, next, to);
+			if (other) return withRobot(next, i, {
+				...next.robots[i],
+				...other
+			});
+			if (kind === "shrinker") return withRobot(next, i, {
+				...next.robots[i],
+				small: !robot.small
+			});
+			if (kind !== "ice" || !free(board, next, step(to, dir), robot.small)) return next;
+		}
+	}
 	/** Walk one tile, pushing a single box if there is room behind it. A blocked robot only turns. */
 	function move(board, state, i, dir) {
 		const robot = state.robots[i];
@@ -83,24 +196,21 @@ var BoltMates = (function(exports) {
 			...robot,
 			dir
 		});
-		if (!walkable(board, state, target) || robotAt(state, target) >= 0) return turned;
+		if (!walkable(board, state, target, robot.small) || robotAt(state, target) >= 0) return turned;
 		const box = boxAt(state, target);
 		let next = turned;
 		if (box >= 0) {
-			const beyond = step(target, dir);
-			if (!freeForBox(board, state, beyond)) return turned;
-			next = withBox(next, box, beyond);
+			if (robot.small || !freeForBox(board, state, step(target, dir), state.boxes[box])) return turned;
+			next = sendBox(board, next, box, dir, false);
 		}
-		const rider = state.robots[1 - i];
+		next = walk(board, next, i, dir);
+		const rider = next.robots[1 - i];
 		if (rider.carried) next = withRobot(next, 1 - i, {
 			...rider,
-			...target
+			x: next.robots[i].x,
+			y: next.robots[i].y
 		});
-		return withRobot(next, i, {
-			...robot,
-			...target,
-			dir
-		});
+		return next;
 	}
 	/**
 	* The box the magnet would grab: the first one in a straight line in front of the robot.
@@ -117,8 +227,11 @@ var BoltMates = (function(exports) {
 				distance: d
 			};
 			if (robotAt(state, p) >= 0) return null;
-			const kind = tileAt(board, p).kind;
-			if (kind !== "pit" && kind !== "hurdle" && !passable(board, state, p)) return null;
+			if (![
+				"pit",
+				"hurdle",
+				"vent"
+			].includes(kindAt(board, state, p)) && !passable(board, state, p)) return null;
 		}
 	}
 	/** Pull the targeted box one tile. If it is already adjacent, the robot backs away and drags it along. */
@@ -126,34 +239,28 @@ var BoltMates = (function(exports) {
 		const target = magnetTarget(board, state, i);
 		if (!target) return state;
 		const robot = state.robots[i];
-		const boxPos = state.boxes[target.box];
+		const box = state.boxes[target.box];
 		if (target.distance === 1) {
 			const back = step(robot, robot.dir, -1);
 			if (!free(board, state, back)) return state;
-			return withBox(withRobot(state, i, {
+			const next = withBox(leave(board, withRobot(state, i, {
 				...robot,
 				...back
-			}), target.box, {
-				x: robot.x,
-				y: robot.y
-			});
+			}), box), target.box, robot);
+			return kindAt(board, next, back) === "fire" ? {
+				...next,
+				lost: "fire"
+			} : next;
 		}
-		const closer = step(boxPos, robot.dir, -1);
-		if (!freeForBox(board, state, closer)) return state;
-		return withBox(state, target.box, closer);
+		const closer = step(box, robot.dir, -1);
+		if (!freeForBox(board, state, closer, box)) return state;
+		return land(board, withBox(leave(board, state, box), target.box, closer), target.box).state;
 	}
 	/** Launch the box directly in front. It slides until the next tile is not free. */
 	function punch(board, state, i) {
 		const robot = state.robots[i];
-		let at = step(robot, robot.dir);
-		const box = boxAt(state, at);
-		if (box < 0) return state;
-		let next = state;
-		while (freeForBox(board, next, step(at, robot.dir))) {
-			at = step(at, robot.dir);
-			next = withBox(next, box, at);
-		}
-		return next;
+		const box = boxAt(state, step(robot, robot.dir));
+		return box < 0 ? state : sendBox(board, state, box, robot.dir, true);
 	}
 	/** Pick up the colleague in front, or put it down there. A low barrier in between is no obstacle. */
 	function lift(board, state, i) {
@@ -162,7 +269,7 @@ var BoltMates = (function(exports) {
 		let at = step(robot, robot.dir);
 		if (tileAt(board, at).kind === "hurdle") at = step(at, robot.dir);
 		if (other.carried) {
-			if (!free(board, state, at)) return state;
+			if (!free(board, state, at, other.small) || kindAt(board, state, at) === "fire") return state;
 			return withRobot(state, 1 - i, {
 				...other,
 				...at,
@@ -170,7 +277,7 @@ var BoltMates = (function(exports) {
 			});
 		}
 		if (!same(other, at)) return state;
-		return withRobot(state, 1 - i, {
+		return withRobot(leave(board, state, other, other.small), 1 - i, {
 			...other,
 			x: robot.x,
 			y: robot.y,
@@ -198,7 +305,7 @@ var BoltMates = (function(exports) {
 	}
 	function use(board, state, i) {
 		const robot = state.robots[i];
-		if (robot.carried) return state;
+		if (robot.carried || robot.small) return state;
 		if (state.robots[1 - i].carried) return lift(board, state, i);
 		const bench = benchAt(state, robot);
 		if (bench >= 0) return swap(state, i, bench);
@@ -209,20 +316,57 @@ var BoltMates = (function(exports) {
 			case "none": return state;
 		}
 	}
+	/** The tiles that laser light reaches right now. */
+	function laserBeams(board, state) {
+		if (!state.robots.some((r, i) => {
+			const t = tileAt(board, r);
+			return t.kind === "sensor" && t.robot === i;
+		})) return [];
+		const beams = [];
+		board.tiles.forEach((tile, i) => {
+			if (tile.kind !== "emitter") return;
+			let p = step({
+				x: i % board.width,
+				y: Math.floor(i / board.width)
+			}, tile.dir);
+			for (;;) {
+				const kind = kindAt(board, state, p);
+				const box = boxAt(state, p);
+				if (kind === "wall" || kind === "void" || kind === "emitter") return;
+				if (kind === "door" && !isDoorOpen(board, state, p)) return;
+				if (box >= 0 && !state.boxes[box].glass) return;
+				beams.push({
+					...p,
+					horizontal: tile.dir === "left" || tile.dir === "right"
+				});
+				p = step(p, tile.dir);
+			}
+		});
+		return beams;
+	}
 	/** Returns the same object when nothing at all happened. */
 	function apply(board, state, robot, command) {
-		return command.type === "move" ? move(board, state, robot, command.dir) : use(board, state, robot);
+		if (state.lost) return state;
+		const next = command.type === "move" ? move(board, state, robot, command.dir) : use(board, state, robot);
+		if (next === state || next.lost) return next;
+		return laserBeams(board, next).some((p) => next.robots.some((r) => same(r, p))) ? {
+			...next,
+			lost: "laser"
+		} : next;
 	}
 	/** True if anything moved. Just turning around is not worth an undo step. */
 	function hasProgressed(a, b) {
-		return a.robots.some((r, i) => !same(r, b.robots[i]) || r.module !== b.robots[i].module || r.carried !== b.robots[i].carried) || a.boxes.some((p, i) => !same(p, b.boxes[i]));
+		return a.lost !== b.lost || a.robots.some((r, i) => {
+			const s = b.robots[i];
+			return !same(r, s) || r.module !== s.module || r.carried !== s.carried || r.small !== s.small;
+		}) || a.boxes.length !== b.boxes.length || a.boxes.some((p, i) => !same(p, b.boxes[i])) || a.broken.length !== b.broken.length;
 	}
 	/** The exit opens once every socket holds a power cell. Levels without sockets are always open. */
 	function isExitOpen(board, state) {
 		return state.boxes.filter((b) => b.cell && tileAt(board, b).kind === "socket").length === board.tiles.filter((t) => t.kind === "socket").length;
 	}
 	function isSolved(board, state) {
-		return isExitOpen(board, state) && state.robots.every((r) => !r.carried && tileAt(board, r).kind === "exit");
+		return !state.lost && isExitOpen(board, state) && state.robots.every((r) => !r.carried && tileAt(board, r).kind === "exit");
 	}
 	// src/core/level.ts
 	/**
@@ -232,6 +376,9 @@ var BoltMates = (function(exports) {
 	*   '%' power cell   '+' socket for a power cell
 	*   '=' tube: boxes and cells pass through, robots do not fit
 	*   '^' low barrier: only the lift reaches across   '&' workbench
+	*   '!' fire   '-' ice   'x' cracked floor   'G' glass crate
+	*   'm' shrinking machine   ':' vent   'o' teleport (a pair)
+	*   '>' '<' 'v' 'n' laser pointing that way   '3' '4' plate that lights the lasers for robot 1 or 2
 	*   'a'-'d' button         'A'-'D' door opened by the button with the same letter
 	*/
 	function parseLevel(data) {
@@ -270,11 +417,38 @@ var BoltMates = (function(exports) {
 					y,
 					module: data.benches?.[benches.length] ?? "none"
 				});
-			} else if (c === "$" || c === "%") boxes.push({
+			} else if (c === "$" || c === "%" || c === "G") boxes.push({
 				x,
 				y,
-				cell: c === "%"
+				cell: c === "%",
+				glass: c === "G"
 			});
+			else if (c === "!") tile = { kind: "fire" };
+			else if (c === "-") tile = { kind: "ice" };
+			else if (c === "x") tile = { kind: "crack" };
+			else if (c === "m") tile = { kind: "shrinker" };
+			else if (c === ":") tile = { kind: "vent" };
+			else if (c === "o") tile = { kind: "teleport" };
+			else if (c === ">") tile = {
+				kind: "emitter",
+				dir: "right"
+			};
+			else if (c === "<") tile = {
+				kind: "emitter",
+				dir: "left"
+			};
+			else if (c === "v") tile = {
+				kind: "emitter",
+				dir: "down"
+			};
+			else if (c === "n") tile = {
+				kind: "emitter",
+				dir: "up"
+			};
+			else if (c === "3" || c === "4") tile = {
+				kind: "sensor",
+				robot: c === "3" ? 0 : 1
+			};
 			else if (c !== ".") throw new Error(`${data.id}: unknown tile '${c}'`);
 			tiles.push(tile);
 		}
@@ -282,6 +456,7 @@ var BoltMates = (function(exports) {
 		const count = (kind) => tiles.filter((t) => t.kind === kind).length;
 		if (count("socket") !== boxes.filter((b) => b.cell).length) throw new Error(`${data.id}: needs as many sockets '+' as power cells '%'`);
 		if (benches.length !== (data.benches?.length ?? 0)) throw new Error(`${data.id}: needs one module in 'benches' per workbench '&'`);
+		if (![0, 2].includes(count("teleport"))) throw new Error(`${data.id}: teleports 'o' come in pairs`);
 		return {
 			board: {
 				id: data.id,
@@ -296,15 +471,20 @@ var BoltMates = (function(exports) {
 					...starts[0],
 					dir: "right",
 					module: data.modules[0],
-					carried: false
+					carried: false,
+					small: false
 				}, {
 					...starts[1],
 					dir: "right",
 					module: data.modules[1],
-					carried: false
+					carried: false,
+					small: false
 				}],
 				boxes,
-				benches
+				benches,
+				doused: [],
+				broken: [],
+				lost: null
 			}
 		};
 	}
@@ -427,6 +607,91 @@ var BoltMates = (function(exports) {
 				"#.a2*#..+.#",
 				"###########"
 			]
+		},
+		{
+			id: "06",
+			name: "Brandvakten",
+			hint: "Elden förstör en robot, men en trälåda kväver den. Kraftcellen tål ingen eld.",
+			modules: ["none", "none"],
+			rows: [
+				"##########",
+				"#1..#...*#",
+				"#.$.#....#",
+				"#...!.%..#",
+				"#2..#..+*#",
+				"##########"
+			]
+		},
+		{
+			id: "07",
+			name: "Halkan",
+			hint: "På isen glider allt tills det tar emot. En kollega kan ta emot.",
+			modules: ["none", "none"],
+			rows: [
+				"##########",
+				"#2.....**#",
+				"######..##",
+				"#1%-----.#",
+				"######+###",
+				"##########"
+			]
+		},
+		{
+			id: "08",
+			name: "Laserljuset",
+			hint: "Plattan öppnar dörr D men tänder lasern. Glas släpper igenom ljuset.",
+			modules: ["none", "none"],
+			rows: [
+				"###########",
+				"#2......###",
+				"#..G.$..###",
+				">......D*##",
+				"###########",
+				"#1..3..*###",
+				"###########"
+			]
+		},
+		{
+			id: "09",
+			name: "Krymparen",
+			hint: "Maskinen krymper en robot, eller gör den stor igen. Små kommer genom ventiler men orkar ingenting.",
+			modules: ["none", "none"],
+			rows: [
+				"###########",
+				"#.m.#..m..#",
+				"#1..:..%+*#",
+				"#2..#a...##",
+				"###A#######",
+				"###*#######",
+				"###########"
+			]
+		},
+		{
+			id: "10",
+			name: "Teleporten",
+			hint: "Teleporten fungerar bara när plats finns i andra änden.",
+			modules: ["none", "none"],
+			rows: [
+				"############",
+				"#1..#.....*#",
+				"#.%.#......#",
+				"#..o#.o.+..#",
+				"#2..#.....*#",
+				"############"
+			]
+		},
+		{
+			id: "11",
+			name: "Sprickorna",
+			hint: "Sprucket golv rasar när något tungt har passerat. En liten robot väger nästan inget.",
+			modules: ["none", "none"],
+			rows: [
+				"###########",
+				"#1...#...*#",
+				"#..%.x..+.#",
+				"#2.m.#...*#",
+				"###########"
+			]
 		}
 	];
 	// src/native/bridge.ts
@@ -467,7 +732,15 @@ var BoltMates = (function(exports) {
 					kind: tile.kind,
 					active: isExitOpen(board, state)
 				};
-				return { kind: tile.kind };
+				if (tile.kind === "emitter") return {
+					kind: tile.kind,
+					dir: tile.dir
+				};
+				if (tile.kind === "sensor") return {
+					kind: tile.kind,
+					robot: tile.robot
+				};
+				return { kind: kindAt(board, state, p) };
 			}),
 			robots: state.robots.map((robot, i) => {
 				const target = magnetTarget(board, state, i);
@@ -477,6 +750,8 @@ var BoltMates = (function(exports) {
 				};
 			}),
 			boxes: state.boxes,
+			beams: laserBeams(board, state),
+			lost: state.lost,
 			solved: session.solved,
 			canUndo: session.canUndo
 		});

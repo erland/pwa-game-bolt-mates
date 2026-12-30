@@ -5,7 +5,7 @@ import { solve, type Step } from '../src/core/solver';
 import type { State } from '../src/core/types';
 import { LEVELS } from '../src/levels';
 
-const [hello, tug, post, stopper, workshop] = LEVELS.map(parseLevel);
+const [hello, tug, post, stopper, workshop, fire, ice, laser, shrink, teleport, cracks] = LEVELS.map(parseLevel);
 
 describe('every level', () => {
   it.each(LEVELS)('$name is solvable', (data) => {
@@ -79,5 +79,36 @@ describe('Verkstaden', () => {
 
   it('needs a colleague to be carried', () => {
     expect(solve(board, state, (_, next) => !next.robots.some((r) => r.carried))).toBeNull();
+  });
+});
+
+/** Each new level is unsolvable without the thing it is about. */
+describe.each([
+  ['Brandvakten needs the fire smothered', fire, (_: State, next: State) => next.doused.length === 0],
+  [
+    'Halkan needs the colleague as a stopper on the ice',
+    ice,
+    (state: State, next: State, s: Step) => {
+      if (s.command.type !== 'move') return true;
+      return !next.boxes.some((b, i) => {
+        const a = state.boxes[i];
+        if (Math.abs(b.x - a.x) + Math.abs(b.y - a.y) < 2) return false;
+        const [x, y] = [b.x + Math.sign(b.x - a.x), b.y + Math.sign(b.y - a.y)];
+        return next.robots.some((r) => r.x === x && r.y === y);
+      });
+    },
+  ],
+  ['Laserljuset needs the wooden crate as a shield', laser, (_: State, next: State) => !next.boxes.some((b) => !b.glass && b.y === 3)],
+  ['Krymparen needs a small robot', shrink, (_: State, next: State) => !next.robots.some((r) => r.small)],
+  ['Krymparen needs a robot to grow again', shrink, (state: State, next: State) => !next.robots.some((r, i) => !r.small && state.robots[i].small)],
+  [
+    'Teleporten needs the cell sent through',
+    teleport,
+    (state: State, next: State) => !next.boxes.some((b, i) => Math.abs(b.x - state.boxes[i].x) > 1),
+  ],
+  ['Sprickorna needs a small robot on the cracked floor', cracks, (_: State, next: State) => !next.robots.some((r) => r.small && r.x === 5 && r.y === 2)],
+])('%s', (_, level, allow) => {
+  it('cannot be solved otherwise', () => {
+    expect(solve(level.board, level.state, allow)).toBeNull();
   });
 });

@@ -1,0 +1,15 @@
+{
+  "id": "09",
+  "name": "Krymparen",
+  "hint": "Maskinen krymper en robot, eller gör den stor igen. Små kommer genom ventiler men orkar ingenting.",
+  "modules": ["none", "none"],
+  "rows": [
+    "###########",
+    "#.m.#..m..#",
+    "#1..:..%+*#",
+    "#2..#a...##",
+    "###A#######",
+    "###*#######",
+    "###########"
+  ]
+}

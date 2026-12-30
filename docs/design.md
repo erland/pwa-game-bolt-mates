@@ -35,6 +35,12 @@ Världar med cirka tio banor. Varje värld introducerar en modul och kombinerar 
 | 3 | Rörposten | magneten drar fram en kraftcell, kolven skjuter in den i ett rör | klar |
 | 4 | Stoppklossen | medspelaren står så att en skjuten låda stannar på knappen | klar |
 | 5 | Verkstaden | byte till lyft medan den andra håller strömknappen | klar |
+| 6 | Brandvakten | en låda kväver elden | klar |
+| 7 | Halkan | kollegan stoppar cellen på isen | klar |
+| 8 | Laserljuset | skydda kollegan innan plattan trampas ner | klar |
+| 9 | Krymparen | liten genom ventilen, stor igen för att knuffa | klar |
+| 10 | Teleporten | skicka cellen till kollegan på andra sidan | klar |
+| 11 | Sprickorna | liten först över sprickan, sedan cellen | klar |
 
 ### Ledtexter
 
@@ -45,6 +51,8 @@ Ledtexter nämner aldrig knappar på en viss enhet, eftersom samma banfiler anv�
 Kraftcellerna är egna föremål, skilda från lådorna. De ska in i särskilda uttag, och banans
 utgång får ström först när alla uttag har en cell. Lådorna är verktyg (till exempel för att
 hålla ner knappar), cellerna är målet. Bana 3 är den första med en cell.
+
+Bana 6–11 använder inga moduler utan varsitt hinder i fabriken.
 
 ## Teknik
 
@@ -114,6 +122,18 @@ Webben och tvOS har samma flöde:
   inte är ledig: vägg, grop, stängd dörr, robot eller annan låda. Den stannar inte av sig själv
   på ett uttag eller en knapp.
 - **Rör** (`=`): lådor och celler får plats, robotar inte. Magneten når in i röret.
+- **Eld** (`!`): en robot som går in brinner upp. En trälåda eller glaslåda som hamnar i elden
+  förbrukas och släcker den. En kraftcell går inte att knuffa in.
+- **Is** (`-`): en robot som går in på is, eller en låda som knuffas dit, glider tills den lämnar
+  isen eller nästa ruta är upptagen. Magneten drar bara en ruta, även på is.
+- **Laser** (`>` `<` `v` `n`): lyser medan rätt robot står på sin platta (`3` för robot 1, `4` för
+  robot 2). Plattan öppnar samtidigt dörr D. Väggar, stängda dörrar, lådor och celler stoppar
+  ljuset, men inte glaslådor (`G`). En robot i strålen förstörs.
+- **Krympmaskin** (`m`): varje gång en robot går dit byter den storlek. En liten robot kommer genom
+  ventiler (`:`) och bräcker inte sprucket golv, men kan inte knuffa eller använda sin modul.
+- **Teleport** (`o`, två stycken): den som går eller knuffas in kommer ut ur den andra, om den är ledig.
+- **Sprucket golv** (`x`): rasar till en grop när en stor robot, en låda eller en cell lämnar det.
+- En förstörd robot går bara att få tillbaka med Ångra eller Börja om.
 - Banan är klar när utgången är öppen och båda robotarna står på en utgång. En buren robot räknas inte.
 - **Lyft:** Använd plockar upp kollegan framför roboten, och nästa gång sätts den ner framför.
   Lyften når över en låg spärr, både för att plocka upp och sätta ner. Den burna roboten kan

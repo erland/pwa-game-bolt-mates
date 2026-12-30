@@ -1,0 +1,14 @@
+{
+  "id": "10",
+  "name": "Teleporten",
+  "hint": "Teleporten fungerar bara när plats finns i andra änden.",
+  "modules": ["none", "none"],
+  "rows": [
+    "############",
+    "#1..#.....*#",
+    "#.%.#......#",
+    "#..o#.o.+..#",
+    "#2..#.....*#",
+    "############"
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "id": "07",
+  "name": "Halkan",
+  "hint": "På isen glider allt tills det tar emot. En kollega kan ta emot.",
+  "modules": ["none", "none"],
+  "rows": [
+    "##########",
+    "#2.....**#",
+    "######..##",
+    "#1%-----.#",
+    "######+###",
+    "##########"
+  ]
+}

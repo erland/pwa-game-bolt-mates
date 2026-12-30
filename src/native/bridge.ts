@@ -4,7 +4,7 @@
  *
  * Built to tvos/BoltMates/Resources/core.js with `npm run build:core`.
  */
-import { isDoorOpen, isExitOpen, isPressed, magnetTarget, tileAt } from '../core/rules';
+import { isDoorOpen, isExitOpen, isPressed, kindAt, laserBeams, magnetTarget, tileAt } from '../core/rules';
 import { Session } from '../core/session';
 import type { Dir } from '../core/types';
 import { LEVELS } from '../levels';
@@ -26,13 +26,18 @@ function view(): string {
       if (tile.kind === 'door') return { ...tile, active: isDoorOpen(board, state, p) };
       if (tile.kind === 'bench') return { kind: tile.kind, module: state.benches.find((b) => b.x === p.x && b.y === p.y)?.module };
       if (tile.kind === 'exit') return { kind: tile.kind, active: isExitOpen(board, state) };
-      return { kind: tile.kind };
+      if (tile.kind === 'emitter') return { kind: tile.kind, dir: tile.dir };
+      if (tile.kind === 'sensor') return { kind: tile.kind, robot: tile.robot };
+      // A smothered fire is floor and a broken floor is a pit.
+      return { kind: kindAt(board, state, p) };
     }),
     robots: state.robots.map((robot, i) => {
       const target = magnetTarget(board, state, i);
       return { ...robot, magnetDistance: target?.distance ?? null };
     }),
     boxes: state.boxes,
+    beams: laserBeams(board, state),
+    lost: state.lost,
     solved: session.solved,
     canUndo: session.canUndo,
   });

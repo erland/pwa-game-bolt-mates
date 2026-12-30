@@ -1,4 +1,4 @@
-import type { Board, Command, Dir, Pos, Robot, State, Tile } from './types';
+import type { Board, Box, Command, Dir, Pos, Robot, State, Tile } from './types';
 
 export const DELTA: Record<Dir, Pos> = {
   up: { x: 0, y: -1 },
@@ -28,7 +28,12 @@ export function isPressed(board: Board, state: State, id: string): boolean {
     const t = tileAt(board, p);
     return t.kind === 'button' && t.id === id;
   };
-  return state.robots.some(onButton) || state.boxes.some(onButton);
+  // A laser plate doubles as the button for door 'd', for its own robot only.
+  const onPlate = (r: Robot, i: number) => {
+    const t = tileAt(board, r);
+    return id === 'd' && t.kind === 'sensor' && t.robot === i;
+  };
+  return state.robots.some(onButton) || state.boxes.some(onButton) || state.robots.some(onPlate);
 }
 
 /** A door also stays open while something stands in it, so nothing gets crushed. */
@@ -37,20 +42,37 @@ export function isDoorOpen(board: Board, state: State, p: Pos): boolean {
   return t.kind === 'door' && (isPressed(board, state, t.id) || occupied(state, p));
 }
 
-/** Can a robot or box be on this tile, ignoring other robots and boxes? */
-function walkable(board: Board, state: State, p: Pos): boolean {
-  const t = tileAt(board, p);
-  if (t.kind === 'door') return isDoorOpen(board, state, p);
-  return t.kind === 'floor' || t.kind === 'exit' || t.kind === 'button' || t.kind === 'socket' || t.kind === 'bench';
+const indexOf = (board: Board, p: Pos): number => p.y * board.width + p.x;
+
+/** The kind of a tile as it is now: a smothered fire is floor and a broken floor is a pit. */
+export function kindAt(board: Board, state: State, p: Pos): Tile['kind'] {
+  const kind = tileAt(board, p).kind;
+  if (kind === 'fire' && state.doused.includes(indexOf(board, p))) return 'floor';
+  if (kind === 'crack' && state.broken.includes(indexOf(board, p))) return 'pit';
+  return kind;
+}
+
+const GROUND = new Set<Tile['kind']>([
+  'floor', 'exit', 'button', 'socket', 'bench', 'fire', 'ice', 'crack', 'shrinker', 'teleport', 'sensor',
+]);
+
+/** Can a robot of this size be on this tile, ignoring other robots and boxes? Fire lets it in. */
+function walkable(board: Board, state: State, p: Pos, small = false): boolean {
+  const kind = kindAt(board, state, p);
+  if (kind === 'door') return isDoorOpen(board, state, p);
+  if (kind === 'vent') return small;
+  return GROUND.has(kind);
 }
 
 /** Like `walkable`, but for boxes and cells, which also fit in tubes. */
 const passable = (board: Board, state: State, p: Pos): boolean =>
-  tileAt(board, p).kind === 'tube' || walkable(board, state, p);
+  kindAt(board, state, p) === 'tube' || walkable(board, state, p);
 
-/** Free for a robot, and for a box or cell, respectively. */
-const free = (board: Board, state: State, p: Pos): boolean => walkable(board, state, p) && !occupied(state, p);
-const freeForBox = (board: Board, state: State, p: Pos): boolean => passable(board, state, p) && !occupied(state, p);
+/** Free for a robot, and for a box or cell, respectively. A power cell never goes into fire. */
+const free = (board: Board, state: State, p: Pos, small = false): boolean =>
+  walkable(board, state, p, small) && !occupied(state, p);
+const freeForBox = (board: Board, state: State, p: Pos, box: Box): boolean =>
+  passable(board, state, p) && !occupied(state, p) && !(box.cell && kindAt(board, state, p) === 'fire');
 
 function withRobot(state: State, i: number, robot: Robot): State {
   const robots: [Robot, Robot] = [state.robots[0], state.robots[1]];
@@ -64,24 +86,85 @@ function withBox(state: State, i: number, p: Pos): State {
   return { ...state, boxes };
 }
 
+/** A cracked floor falls in when something heavy leaves it. */
+function leave(board: Board, state: State, p: Pos, small = false): State {
+  if (small || kindAt(board, state, p) !== 'crack') return state;
+  return { ...state, broken: [...state.broken, indexOf(board, p)].sort((a, b) => a - b) };
+}
+
+/** The other end of a teleport, if there is room there. */
+function teleportFrom(board: Board, state: State, p: Pos): Pos | null {
+  if (kindAt(board, state, p) !== 'teleport') return null;
+  const i = board.tiles.findIndex((t, n) => t.kind === 'teleport' && n !== indexOf(board, p));
+  const other = { x: i % board.width, y: Math.floor(i / board.width) };
+  return occupied(state, other) ? null : other;
+}
+
+/**
+ * A box or cell has just arrived on its tile: fire takes a crate (and goes out) and a teleport
+ * sends it on. Either way its journey ends there.
+ */
+function land(board: Board, state: State, i: number): { state: State; stopped: boolean } {
+  const at = state.boxes[i];
+  if (kindAt(board, state, at) === 'fire') {
+    const doused = [...state.doused, indexOf(board, at)].sort((a, b) => a - b);
+    return { state: { ...state, boxes: state.boxes.filter((_, n) => n !== i), doused }, stopped: true };
+  }
+  const other = teleportFrom(board, state, at);
+  return other ? { state: withBox(state, i, other), stopped: true } : { state, stopped: false };
+}
+
+/**
+ * Send a box that has room in front of it one tile, and on for as long as it is on ice, or until
+ * something is in the way if a piston punched it.
+ */
+function sendBox(board: Board, state: State, i: number, dir: Dir, punched: boolean): State {
+  let next = state;
+  for (;;) {
+    const from = next.boxes[i];
+    const to = step(from, dir);
+    if (!freeForBox(board, next, to, from)) return next;
+    const landed = land(board, withBox(leave(board, next, from), i, to), i);
+    next = landed.state;
+    // Checked tile by tile: a box leaving a button can close a door further ahead.
+    if (landed.stopped || !(punched || kindAt(board, next, to) === 'ice')) return next;
+  }
+}
+
+/** Walk onto a free tile, then slide, teleport, burn or change size, as the floor has it. */
+function walk(board: Board, state: State, i: number, dir: Dir): State {
+  let next = state;
+  for (;;) {
+    const robot = next.robots[i];
+    const to = step(robot, dir);
+    next = withRobot(leave(board, next, robot, robot.small), i, { ...robot, ...to, dir });
+    const kind = kindAt(board, next, to);
+    if (kind === 'fire') return { ...next, lost: 'fire' };
+    const other = teleportFrom(board, next, to);
+    if (other) return withRobot(next, i, { ...next.robots[i], ...other });
+    if (kind === 'shrinker') return withRobot(next, i, { ...next.robots[i], small: !robot.small });
+    if (kind !== 'ice' || !free(board, next, step(to, dir), robot.small)) return next;
+  }
+}
+
 /** Walk one tile, pushing a single box if there is room behind it. A blocked robot only turns. */
 function move(board: Board, state: State, i: number, dir: Dir): State {
   const robot = state.robots[i];
   if (robot.carried) return state;
   const target = step(robot, dir);
   const turned = robot.dir === dir ? state : withRobot(state, i, { ...robot, dir });
-  if (!walkable(board, state, target) || robotAt(state, target) >= 0) return turned;
+  if (!walkable(board, state, target, robot.small) || robotAt(state, target) >= 0) return turned;
 
   const box = boxAt(state, target);
   let next = turned;
   if (box >= 0) {
-    const beyond = step(target, dir);
-    if (!freeForBox(board, state, beyond)) return turned;
-    next = withBox(next, box, beyond);
+    if (robot.small || !freeForBox(board, state, step(target, dir), state.boxes[box])) return turned;
+    next = sendBox(board, next, box, dir, false);
   }
-  const rider = state.robots[1 - i];
-  if (rider.carried) next = withRobot(next, 1 - i, { ...rider, ...target });
-  return withRobot(next, i, { ...robot, ...target, dir });
+  next = walk(board, next, i, dir);
+  const rider = next.robots[1 - i];
+  if (rider.carried) next = withRobot(next, 1 - i, { ...rider, x: next.robots[i].x, y: next.robots[i].y });
+  return next;
 }
 
 /**
@@ -96,8 +179,7 @@ export function magnetTarget(board: Board, state: State, i: number): { box: numb
     const box = boxAt(state, p);
     if (box >= 0) return { box, distance: d };
     if (robotAt(state, p) >= 0) return null;
-    const kind = tileAt(board, p).kind;
-    if (kind !== 'pit' && kind !== 'hurdle' && !passable(board, state, p)) return null;
+    if (!['pit', 'hurdle', 'vent'].includes(kindAt(board, state, p)) && !passable(board, state, p)) return null;
   }
 }
 
@@ -106,31 +188,25 @@ function pull(board: Board, state: State, i: number): State {
   const target = magnetTarget(board, state, i);
   if (!target) return state;
   const robot = state.robots[i];
-  const boxPos = state.boxes[target.box];
+  const box = state.boxes[target.box];
 
   if (target.distance === 1) {
     const back = step(robot, robot.dir, -1);
     if (!free(board, state, back)) return state;
-    return withBox(withRobot(state, i, { ...robot, ...back }), target.box, { x: robot.x, y: robot.y });
+    // The box takes the robot's place, so a cracked floor there still holds.
+    const next = withBox(leave(board, withRobot(state, i, { ...robot, ...back }), box), target.box, robot);
+    return kindAt(board, next, back) === 'fire' ? { ...next, lost: 'fire' } : next;
   }
-  const closer = step(boxPos, robot.dir, -1);
-  if (!freeForBox(board, state, closer)) return state;
-  return withBox(state, target.box, closer);
+  const closer = step(box, robot.dir, -1);
+  if (!freeForBox(board, state, closer, box)) return state;
+  return land(board, withBox(leave(board, state, box), target.box, closer), target.box).state;
 }
 
 /** Launch the box directly in front. It slides until the next tile is not free. */
 function punch(board: Board, state: State, i: number): State {
   const robot = state.robots[i];
-  let at = step(robot, robot.dir);
-  const box = boxAt(state, at);
-  if (box < 0) return state;
-  let next = state;
-  // Checked tile by tile: a box leaving a button can close a door further ahead.
-  while (freeForBox(board, next, step(at, robot.dir))) {
-    at = step(at, robot.dir);
-    next = withBox(next, box, at);
-  }
-  return next;
+  const box = boxAt(state, step(robot, robot.dir));
+  return box < 0 ? state : sendBox(board, state, box, robot.dir, true);
 }
 
 /** Pick up the colleague in front, or put it down there. A low barrier in between is no obstacle. */
@@ -141,11 +217,11 @@ function lift(board: Board, state: State, i: number): State {
   if (tileAt(board, at).kind === 'hurdle') at = step(at, robot.dir);
 
   if (other.carried) {
-    if (!free(board, state, at)) return state;
+    if (!free(board, state, at, other.small) || kindAt(board, state, at) === 'fire') return state;
     return withRobot(state, 1 - i, { ...other, ...at, carried: false });
   }
   if (!same(other, at)) return state;
-  return withRobot(state, 1 - i, { ...other, x: robot.x, y: robot.y, carried: true });
+  return withRobot(leave(board, state, other, other.small), 1 - i, { ...other, x: robot.x, y: robot.y, carried: true });
 }
 
 const benchAt = (state: State, p: Pos): number => state.benches.findIndex((b) => same(b, p));
@@ -163,12 +239,12 @@ function swap(state: State, i: number, bench: number): State {
 /** Is there anything for this robot's "Använd" button to do, here and now? */
 export function canUse(state: State, i: number): boolean {
   const robot = state.robots[i];
-  return !robot.carried && (robot.module !== 'none' || benchAt(state, robot) >= 0);
+  return !robot.carried && !robot.small && (robot.module !== 'none' || benchAt(state, robot) >= 0);
 }
 
 function use(board: Board, state: State, i: number): State {
   const robot = state.robots[i];
-  if (robot.carried) return state;
+  if (robot.carried || robot.small) return state;
   // Carrying comes before swapping, so nobody can leave the lift with a colleague on its back.
   if (state.robots[1 - i].carried) return lift(board, state, i);
   const bench = benchAt(state, robot);
@@ -186,16 +262,50 @@ function use(board: Board, state: State, i: number): State {
   }
 }
 
+/** The tiles that laser light reaches right now. */
+export function laserBeams(board: Board, state: State): (Pos & { horizontal: boolean })[] {
+  const lit = state.robots.some((r, i) => {
+    const t = tileAt(board, r);
+    return t.kind === 'sensor' && t.robot === i;
+  });
+  if (!lit) return [];
+  const beams: (Pos & { horizontal: boolean })[] = [];
+  board.tiles.forEach((tile, i) => {
+    if (tile.kind !== 'emitter') return;
+    let p = step({ x: i % board.width, y: Math.floor(i / board.width) }, tile.dir);
+    for (;;) {
+      const kind = kindAt(board, state, p);
+      const box = boxAt(state, p);
+      if (kind === 'wall' || kind === 'void' || kind === 'emitter') return;
+      if (kind === 'door' && !isDoorOpen(board, state, p)) return;
+      if (box >= 0 && !state.boxes[box].glass) return;
+      beams.push({ ...p, horizontal: tile.dir === 'left' || tile.dir === 'right' });
+      p = step(p, tile.dir);
+    }
+  });
+  return beams;
+}
+
 /** Returns the same object when nothing at all happened. */
 export function apply(board: Board, state: State, robot: number, command: Command): State {
-  return command.type === 'move' ? move(board, state, robot, command.dir) : use(board, state, robot);
+  if (state.lost) return state;
+  const next = command.type === 'move' ? move(board, state, robot, command.dir) : use(board, state, robot);
+  if (next === state || next.lost) return next;
+  const burnt = laserBeams(board, next).some((p) => next.robots.some((r) => same(r, p)));
+  return burnt ? { ...next, lost: 'laser' } : next;
 }
 
 /** True if anything moved. Just turning around is not worth an undo step. */
 export function hasProgressed(a: State, b: State): boolean {
   return (
-    a.robots.some((r, i) => !same(r, b.robots[i]) || r.module !== b.robots[i].module || r.carried !== b.robots[i].carried) ||
-    a.boxes.some((p, i) => !same(p, b.boxes[i]))
+    a.lost !== b.lost ||
+    a.robots.some((r, i) => {
+      const s = b.robots[i];
+      return !same(r, s) || r.module !== s.module || r.carried !== s.carried || r.small !== s.small;
+    }) ||
+    a.boxes.length !== b.boxes.length ||
+    a.boxes.some((p, i) => !same(p, b.boxes[i])) ||
+    a.broken.length !== b.broken.length
   );
 }
 
@@ -206,5 +316,5 @@ export function isExitOpen(board: Board, state: State): boolean {
 }
 
 export function isSolved(board: Board, state: State): boolean {
-  return isExitOpen(board, state) && state.robots.every((r) => !r.carried && tileAt(board, r).kind === 'exit');
+  return !state.lost && isExitOpen(board, state) && state.robots.every((r) => !r.carried && tileAt(board, r).kind === 'exit');
 }
