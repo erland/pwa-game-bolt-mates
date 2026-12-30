@@ -71,6 +71,12 @@ function open(title: string, buttons: [string, () => void][]): void {
     b.addEventListener('click', onClick);
     panel.append(b);
   }
+  if (app.classList.contains('touch')) {
+    const help = coop()
+      ? 'Tryck på din robot för att använda modulen.'
+      : 'Tryck på en robot för att välja den. Tryck igen för att använda modulen.';
+    panel.append(Object.assign(document.createElement('p'), { textContent: help }));
+  }
   overlay.append(panel);
   overlay.hidden = false;
   panel.querySelector('button')?.focus();
@@ -144,7 +150,15 @@ function handle(input: InputAction): void {
 }
 
 bindKeyboard(handle, coop, menuOpen);
-bindTouch(app, canvas, handle, () => active);
+/** Tapping the other robot selects it; tapping your own uses its module. */
+function tap(x: number, y: number): void {
+  const robot = renderer.robotNear(x, y);
+  if (robot === null) return;
+  if (coop()) handle({ type: 'action', player: robot });
+  else handle(robot === active ? { type: 'action', player: 0 } : { type: 'switch' });
+}
+
+bindTouch(app, canvas, handle, () => active, tap);
 const pollGamepads = createGamepadPoller(handle, () => {
   if (!menuOpen()) return false;
   (document.activeElement as HTMLElement | null)?.click();

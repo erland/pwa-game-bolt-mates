@@ -107,4 +107,6 @@ h1 { flex: 1; margin: 0; font-size: 1.05rem; text-align: center; }
 #overlay[hidden] { display: none; }
 .panel { display: grid; gap: 10px; min-width: min(320px, 100%); text-align: center; }
 .panel h2 { margin: 0 0 6px; }
-.panel button { padding: 12px; }
+.panel p { margin: 0; max-width: 320px; justify-self: center; color: #aab1c5; }
+/* The other buttons take over touches; menu buttons must let a drag scroll the menu. */
+.panel button { padding: 12px; touch-action: pan-y; }

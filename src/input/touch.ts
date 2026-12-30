@@ -2,8 +2,17 @@ import type { Dir } from '../core/types';
 import type { Emit } from './actions';
 import { Repeater } from './repeater';
 
-/** On-screen pads (elements with data-dir / data-do) and swiping on the board. */
-export function bindTouch(root: HTMLElement, board: HTMLElement, emit: Emit, active: () => number): void {
+/**
+ * On-screen pads (elements with data-dir / data-do), swiping on the board and tapping it.
+ * `tap` gets the position inside the board element.
+ */
+export function bindTouch(
+  root: HTMLElement,
+  board: HTMLElement,
+  emit: Emit,
+  active: () => number,
+  tap: (x: number, y: number) => void,
+): void {
   const repeater = new Repeater();
 
   root.addEventListener('pointerdown', (e) => {
@@ -36,17 +45,24 @@ export function bindTouch(root: HTMLElement, board: HTMLElement, emit: Emit, act
     if (type === 'undo' || type === 'restart' || type === 'menu' || type === 'switch') emit({ type });
   });
 
-  let start: { x: number; y: number; id: number } | null = null;
+  // One entry per finger, so that two players can tap their robots at the same time.
+  const starts = new Map<number, { x: number; y: number }>();
   board.addEventListener('pointerdown', (e) => {
-    start = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    starts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     board.setPointerCapture(e.pointerId);
   });
+  board.addEventListener('pointercancel', (e) => starts.delete(e.pointerId));
   board.addEventListener('pointerup', (e) => {
-    if (!start || start.id !== e.pointerId) return;
+    const start = starts.get(e.pointerId);
+    if (!start) return;
+    starts.delete(e.pointerId);
     const dx = e.clientX - start.x;
     const dy = e.clientY - start.y;
-    start = null;
-    if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) {
+      const box = board.getBoundingClientRect();
+      tap(e.clientX - box.left, e.clientY - box.top);
+      return;
+    }
     const dir: Dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up';
     emit({ type: 'dir', player: active(), dir });
   });
