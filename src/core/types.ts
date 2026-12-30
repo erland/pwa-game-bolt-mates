@@ -19,6 +19,7 @@ export type Tile =
   | { kind: 'floor' }
   | { kind: 'pit' }
   | { kind: 'exit' }
+  | { kind: 'socket' }
   | { kind: 'button'; id: string }
   | { kind: 'door'; id: string };
 
@@ -32,10 +33,15 @@ export interface Board {
   tiles: Tile[];
 }
 
+/** A crate, or a power cell that has to end up in a socket. Both are pushed and pulled alike. */
+export interface Box extends Pos {
+  cell: boolean;
+}
+
 /** Everything that can change, and therefore everything undo has to restore. */
 export interface State {
   robots: [Robot, Robot];
-  boxes: Pos[];
+  boxes: Box[];
 }
 
 export interface LevelData {

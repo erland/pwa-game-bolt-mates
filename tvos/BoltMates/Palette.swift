@@ -28,6 +28,11 @@ enum Palette {
     static let box = UIColor(hex: 0xa9713d)
     static let boxEdge = UIColor(hex: 0x6e4522)
     static let magnet = UIColor(hex: 0xff5a5a)
+    static let exitClosed = UIColor(hex: 0x3a3f4d)
+    static let exitClosedArrow = UIColor(hex: 0x6b7286)
+    static let cell = UIColor(hex: 0x9be564)
+    static let looseCell = UIColor(hex: 0x3f6b4f)
+    static let cellCap = UIColor(hex: 0xc9ced9)
     static let button = UIColor(hex: 0x2b3142)
     static let buttonEdge = UIColor(hex: 0x444c63)
     static let robots = [UIColor(hex: 0xff9f43), UIColor(hex: 0x4dd4c6)]

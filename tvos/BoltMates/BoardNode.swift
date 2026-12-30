@@ -36,8 +36,13 @@ final class BoardNode: SKNode {
         drawBeams(view, active: active)
 
         for (i, box) in view.boxes.enumerated() {
-            if isNewLevel { drawBox(in: boxNodes[i]) }
-            move(boxNodes[i], to: box, snap: isNewLevel)
+            if box.cell {
+                let tile = view.tiles[box.y * view.width + box.x]
+                drawCell(seated: tile.kind == .socket, in: boxNodes[i])
+            } else if isNewLevel {
+                drawBox(in: boxNodes[i])
+            }
+            move(boxNodes[i], to: box.position, snap: isNewLevel)
         }
         for (i, robot) in view.robots.enumerated() {
             drawRobot(robot, number: i, active: active.contains(i), in: robotNodes[i])
@@ -88,7 +93,7 @@ final class BoardNode: SKNode {
             case .pit:
                 node.addChild(square(s, Palette.pit))
                 node.addChild(bar(s, s * 0.14, Palette.pitEdge, y: s * 0.43))
-            case .floor, .exit, .button, .door:
+            case .floor, .exit, .socket, .button, .door:
                 node.addChild(square(s, Palette.floorEdge))
                 node.addChild(square(s - 2, Palette.floor))
             }
@@ -97,8 +102,14 @@ final class BoardNode: SKNode {
             let active = tile.active ?? false
             switch tile.kind {
             case .exit:
-                node.addChild(square(s * 0.8, Palette.exit))
-                node.addChild(label("▲", size: s * 0.4, color: Palette.exitArrow))
+                node.addChild(square(s * 0.8, active ? Palette.exit : Palette.exitClosed))
+                node.addChild(label("▲", size: s * 0.4, color: active ? Palette.exitArrow : Palette.exitClosedArrow))
+            case .socket:
+                let frame = SKShapeNode(rectOf: CGSize(width: s * 0.8, height: s * 0.8))
+                frame.strokeColor = Palette.cell
+                frame.lineWidth = s * 0.07
+                node.addChild(frame)
+                node.addChild(label("+", size: s * 0.5, color: Palette.cell))
             case .button:
                 let circle = SKShapeNode(circleOfRadius: s * (active ? 0.3 : 0.36))
                 circle.fillColor = Palette.door(id)
@@ -149,6 +160,17 @@ final class BoardNode: SKNode {
         lines.strokeColor = Palette.boxEdge
         lines.lineWidth = side * 0.07
         node.addChild(lines)
+    }
+
+    /// A battery: dim while loose, lit once it sits in a socket.
+    private func drawCell(seated: Bool, in node: SKNode) {
+        node.removeAllChildren()
+        let s = side
+        node.addChild(bar(s * 0.2, s * 0.1, Palette.cellCap, y: s * 0.33))
+        node.addChild(bar(s * 0.5, s * 0.66, seated ? Palette.cell : Palette.looseCell, y: -s * 0.03))
+        let bolt = label("⚡", size: s * 0.36, color: Palette.ink)
+        bolt.position.y = -s * 0.03
+        node.addChild(bolt)
     }
 
     private func drawRobot(_ robot: Robot, number: Int, active: Bool, in node: SKNode) {

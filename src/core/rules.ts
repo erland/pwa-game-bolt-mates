@@ -41,7 +41,7 @@ export function isDoorOpen(board: Board, state: State, p: Pos): boolean {
 function walkable(board: Board, state: State, p: Pos): boolean {
   const t = tileAt(board, p);
   if (t.kind === 'door') return isDoorOpen(board, state, p);
-  return t.kind === 'floor' || t.kind === 'exit' || t.kind === 'button';
+  return t.kind === 'floor' || t.kind === 'exit' || t.kind === 'button' || t.kind === 'socket';
 }
 
 const free = (board: Board, state: State, p: Pos): boolean => walkable(board, state, p) && !occupied(state, p);
@@ -54,7 +54,7 @@ function withRobot(state: State, i: number, robot: Robot): State {
 
 function withBox(state: State, i: number, p: Pos): State {
   const boxes = state.boxes.slice();
-  boxes[i] = p;
+  boxes[i] = { ...boxes[i], x: p.x, y: p.y };
   return { ...state, boxes };
 }
 
@@ -118,6 +118,12 @@ export function hasProgressed(a: State, b: State): boolean {
   return a.robots.some((r, i) => !same(r, b.robots[i])) || a.boxes.some((p, i) => !same(p, b.boxes[i]));
 }
 
+/** The exit opens once every socket holds a power cell. Levels without sockets are always open. */
+export function isExitOpen(board: Board, state: State): boolean {
+  const cells = state.boxes.filter((b) => b.cell && tileAt(board, b).kind === 'socket');
+  return cells.length === board.tiles.filter((t) => t.kind === 'socket').length;
+}
+
 export function isSolved(board: Board, state: State): boolean {
-  return state.robots.every((r) => tileAt(board, r).kind === 'exit');
+  return isExitOpen(board, state) && state.robots.every((r) => tileAt(board, r).kind === 'exit');
 }

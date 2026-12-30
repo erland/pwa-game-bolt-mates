@@ -40,10 +40,11 @@ Världar med cirka tio banor. Varje värld introducerar en modul och kombinerar 
 
 Ledtexter nämner aldrig knappar på en viss enhet, eftersom samma banfiler används överallt.
 
-### Öppna frågor
+### Kraftceller
 
-- Är kraftcellerna samma sak som lådorna, eller egna föremål med särskilda uttag?
-  Behöver avgöras innan de införs; bana 1–2 har inga.
+Kraftcellerna är egna föremål, skilda från lådorna. De ska in i särskilda uttag, och banans
+utgång får ström först när alla uttag har en cell. Lådorna är verktyg (till exempel för att
+hålla ner knappar), cellerna är målet. Ingen av bana 1–2 har celler än.
 
 ## Teknik
 
@@ -95,7 +96,11 @@ När `Module` får nya värden eller en ny sorts ruta införs: uppdatera `bridge
   En dörr stängs inte medan något står i den.
 - **Magnet:** drar första lådan rakt framför roboten en ruta närmare, även över en grop (`~`),
   men inte genom väggar, stängda dörrar eller robotar. Står lådan intill backar roboten och drar den med sig.
-- Banan är klar när båda robotarna står på en utgång.
+- **Kraftcell:** knuffas och dras som en låda och trycker också ner knappar. Den kan tas ur
+  sitt uttag igen. En låda i ett uttag räknas inte.
+- Utgången är öppen när alla uttag har en cell (eller banan saknar uttag). Man kan stå på en
+  stängd utgång, men banan blir inte klar.
+- Banan är klar när utgången är öppen och båda robotarna står på en utgång.
 - Ångra och börja om är gemensamma för båda spelarna. Även en omstart kan ångras.
 - Verkstaden: modulen ligger redan i tillståndet, så ett byte kan ångras som allt annat.
 
@@ -107,6 +112,7 @@ Lägg en JSON-fil i `src/levels/`, lägg till den i `src/levels/index.ts` och k�
 ' ' tomt   '#' vägg   '.' golv   '~' grop   '*' utgång
 '1' '2' robotarnas start   '$' låda
 'a'-'d' knapp   'A'-'D' dörr för knappen med samma bokstav
+'%' kraftcell   '+' uttag (lika många som celler)
 ```
 
 `npm test` visar att banan går att lösa. `solve(board, state, allow)` kan förbjuda vissa drag

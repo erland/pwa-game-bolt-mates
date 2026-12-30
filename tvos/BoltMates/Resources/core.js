@@ -47,7 +47,7 @@ var BoltMates = (function(exports) {
 	function walkable(board, state, p) {
 		const t = tileAt(board, p);
 		if (t.kind === "door") return isDoorOpen(board, state, p);
-		return t.kind === "floor" || t.kind === "exit" || t.kind === "button";
+		return t.kind === "floor" || t.kind === "exit" || t.kind === "button" || t.kind === "socket";
 	}
 	var free = (board, state, p) => walkable(board, state, p) && !occupied(state, p);
 	function withRobot(state, i, robot) {
@@ -60,7 +60,11 @@ var BoltMates = (function(exports) {
 	}
 	function withBox(state, i, p) {
 		const boxes = state.boxes.slice();
-		boxes[i] = p;
+		boxes[i] = {
+			...boxes[i],
+			x: p.x,
+			y: p.y
+		};
 		return {
 			...state,
 			boxes
@@ -135,14 +139,19 @@ var BoltMates = (function(exports) {
 	function hasProgressed(a, b) {
 		return a.robots.some((r, i) => !same(r, b.robots[i])) || a.boxes.some((p, i) => !same(p, b.boxes[i]));
 	}
+	/** The exit opens once every socket holds a power cell. Levels without sockets are always open. */
+	function isExitOpen(board, state) {
+		return state.boxes.filter((b) => b.cell && tileAt(board, b).kind === "socket").length === board.tiles.filter((t) => t.kind === "socket").length;
+	}
 	function isSolved(board, state) {
-		return state.robots.every((r) => tileAt(board, r).kind === "exit");
+		return isExitOpen(board, state) && state.robots.every((r) => tileAt(board, r).kind === "exit");
 	}
 	// src/core/level.ts
 	/**
 	* Level legend:
 	*   ' ' void    '#' wall    '.' floor    '~' pit    '*' exit
 	*   '1' '2' robot start    '$' box
+	*   '%' power cell   '+' socket for a power cell
 	*   'a'-'d' button         'A'-'D' door opened by the button with the same letter
 	*/
 	function parseLevel(data) {
@@ -170,14 +179,18 @@ var BoltMates = (function(exports) {
 				x,
 				y
 			};
-			else if (c === "$") boxes.push({
+			else if (c === "+") tile = { kind: "socket" };
+			else if (c === "$" || c === "%") boxes.push({
 				x,
-				y
+				y,
+				cell: c === "%"
 			});
 			else if (c !== ".") throw new Error(`${data.id}: unknown tile '${c}'`);
 			tiles.push(tile);
 		}
 		if (!starts[0] || !starts[1]) throw new Error(`${data.id}: needs both '1' and '2'`);
+		const count = (kind) => tiles.filter((t) => t.kind === kind).length;
+		if (count("socket") !== boxes.filter((b) => b.cell).length) throw new Error(`${data.id}: needs as many sockets '+' as power cells '%'`);
 		return {
 			board: {
 				id: data.id,
@@ -302,6 +315,10 @@ var BoltMates = (function(exports) {
 				if (tile.kind === "door") return {
 					...tile,
 					active: isDoorOpen(board, state, p)
+				};
+				if (tile.kind === "exit") return {
+					kind: tile.kind,
+					active: isExitOpen(board, state)
 				};
 				return { kind: tile.kind };
 			}),

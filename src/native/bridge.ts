@@ -4,7 +4,7 @@
  *
  * Built to tvos/BoltMates/Resources/core.js with `npm run build:core`.
  */
-import { isDoorOpen, isPressed, magnetTarget, tileAt } from '../core/rules';
+import { isDoorOpen, isExitOpen, isPressed, magnetTarget, tileAt } from '../core/rules';
 import { Session } from '../core/session';
 import type { Dir } from '../core/types';
 import { LEVELS } from '../levels';
@@ -24,6 +24,7 @@ function view(): string {
       const p = { x: i % board.width, y: Math.floor(i / board.width) };
       if (tile.kind === 'button') return { ...tile, active: isPressed(board, state, tile.id) };
       if (tile.kind === 'door') return { ...tile, active: isDoorOpen(board, state, p) };
+      if (tile.kind === 'exit') return { kind: tile.kind, active: isExitOpen(board, state) };
       return { kind: tile.kind };
     }),
     robots: state.robots.map((robot, i) => {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { isExitOpen } from '../src/core/rules';
 import { Session } from '../src/core/session';
 import type { LevelData, Module } from '../src/core/types';
 
@@ -40,9 +41,9 @@ describe('magnet', () => {
   it('pulls a distant box one tile, over a pit', () => {
     const s = new Session(level(['1~.$', '2...'], 'magnet'));
     s.command(0, action);
-    expect(s.state.boxes[0]).toEqual({ x: 2, y: 0 });
+    expect(s.state.boxes[0]).toMatchObject({ x: 2, y: 0 });
     s.command(0, action); // would drop it in the pit
-    expect(s.state.boxes[0]).toEqual({ x: 2, y: 0 });
+    expect(s.state.boxes[0]).toMatchObject({ x: 2, y: 0 });
   });
 
   it('drags an adjacent box while backing away', () => {
@@ -50,6 +51,51 @@ describe('magnet', () => {
     s.command(0, action);
     expect(s.state.robots[0].x).toBe(0);
     expect(s.state.boxes[0].x).toBe(1);
+  });
+});
+
+describe('power cells', () => {
+  it('opens the exit only while every socket holds a cell', () => {
+    const open = new Session(level(['1%+', '*2*']));
+    expect(isExitOpen(open.board, open.state)).toBe(false);
+    open.command(0, right);
+    expect(isExitOpen(open.board, open.state)).toBe(true);
+    expect(open.state.boxes[0]).toEqual({ x: 2, y: 0, cell: true });
+    open.undo();
+    expect(isExitOpen(open.board, open.state)).toBe(false);
+  });
+
+  it('is only solved once the cells are in place', () => {
+    const s = new Session(level(['1*..', '2*..', '.%+.']));
+    s.command(0, right);
+    s.command(1, right);
+    expect(s.solved).toBe(false); // both on the exit, but it has no power
+
+    const done = new Session(level(['.1%+', '*2..', '*...']));
+    const down = { type: 'move', dir: 'down' } as const;
+    done.command(0, right); // the cell slides into the socket
+    done.command(1, down);
+    done.command(1, left);
+    done.command(0, left);
+    done.command(0, left);
+    done.command(0, down);
+    expect(done.solved).toBe(true);
+  });
+
+  it('does not count a crate in a socket', () => {
+    const s = new Session(level(['1$+%.', '2....']));
+    s.command(0, right);
+    expect(isExitOpen(s.board, s.state)).toBe(false);
+  });
+
+  it('can be pulled by the magnet', () => {
+    const s = new Session(level(['1.%', '2.+'], 'magnet'));
+    s.command(0, action);
+    expect(s.state.boxes[0]).toEqual({ x: 1, y: 0, cell: true });
+  });
+
+  it('needs one socket per cell', () => {
+    expect(() => new Session(level(['1%.', '2..']))).toThrow(/socket/);
   });
 });
 

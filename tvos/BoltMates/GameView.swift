@@ -9,7 +9,7 @@ struct GameView: Decodable {
     let height: Int
     let tiles: [Tile]
     let robots: [Robot]
-    let boxes: [GridPoint]
+    let boxes: [Box]
     let solved: Bool
     let canUndo: Bool
 }
@@ -18,17 +18,26 @@ struct Tile: Decodable {
     let kind: Kind
     /// Letter shared by a button and its door.
     let id: String?
-    /// Button pressed, or door open.
+    /// Button pressed, door open or exit powered.
     let active: Bool?
 
     enum Kind: String, Decodable {
-        case void, wall, floor, pit, exit, button, door
+        case void, wall, floor, pit, exit, socket, button, door
     }
 }
 
 struct GridPoint: Decodable, Equatable {
     let x: Int
     let y: Int
+}
+
+/// A crate, or a power cell.
+struct Box: Decodable {
+    let x: Int
+    let y: Int
+    let cell: Bool
+
+    var position: GridPoint { GridPoint(x: x, y: y) }
 }
 
 enum Direction: String, Decodable, CaseIterable {

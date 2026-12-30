@@ -12,7 +12,7 @@ const COMMANDS: Command[] = [...DIRS.map((dir): Command => ({ type: 'move', dir 
 const key = (s: State): string =>
   s.robots.map((r) => `${r.x},${r.y},${r.dir}`).join(';') +
   '|' +
-  s.boxes.map((b) => `${b.x},${b.y}`).sort().join(';');
+  s.boxes.map((b) => `${b.x},${b.y}${b.cell ? 'c' : ''}`).sort().join(';');
 
 /**
  * Breadth-first search for the shortest solution. Used by the tests to prove that levels are

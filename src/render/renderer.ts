@@ -1,8 +1,9 @@
-import { DELTA, isDoorOpen, isPressed, magnetTarget, tileAt } from '../core/rules';
+import { DELTA, isDoorOpen, isExitOpen, isPressed, magnetTarget, tileAt } from '../core/rules';
 import type { Session } from '../core/session';
 import type { Pos, Robot } from '../core/types';
 
 export const ROBOT_COLORS = ['#ff9f43', '#4dd4c6'];
+const CELL_COLOR = '#9be564';
 const DOOR_COLORS: Record<string, string> = { a: '#e8c547', b: '#c084fc', c: '#60a5fa', d: '#f472b6' };
 
 export class Renderer {
@@ -58,8 +59,14 @@ export class Renderer {
         this.rect(px, py, s, s, '#232835');
         this.rect(px + 1, py + 1, s - 2, s - 2, '#272d3c');
         if (tile.kind === 'exit') {
-          this.rect(px + s * 0.1, py + s * 0.1, s * 0.8, s * 0.8, '#1f5c3a');
-          this.label('▲', px + s / 2, py + s / 2, s * 0.4, '#7ee2a0');
+          const open = isExitOpen(board, state);
+          this.rect(px + s * 0.1, py + s * 0.1, s * 0.8, s * 0.8, open ? '#1f5c3a' : '#3a3f4d');
+          this.label('▲', px + s / 2, py + s / 2, s * 0.4, open ? '#7ee2a0' : '#6b7286');
+        } else if (tile.kind === 'socket') {
+          ctx.strokeStyle = CELL_COLOR;
+          ctx.lineWidth = s * 0.07;
+          ctx.strokeRect(px + s * 0.1, py + s * 0.1, s * 0.8, s * 0.8);
+          this.label('+', px + s / 2, py + s / 2, s * 0.5, CELL_COLOR);
         } else if (tile.kind === 'button') {
           const pressed = isPressed(board, state, tile.id);
           ctx.beginPath();
@@ -99,7 +106,11 @@ export class Renderer {
       ctx.setLineDash([]);
     });
 
-    for (const box of this.shown.boxes) {
+    for (const [i, box] of this.shown.boxes.entries()) {
+      if (state.boxes[i].cell) {
+        this.cell(box, s, tileAt(board, state.boxes[i]).kind === 'socket');
+        continue;
+      }
       const px = box.x * s + s * 0.1;
       const py = box.y * s + s * 0.1;
       const b = s * 0.8;
@@ -114,6 +125,15 @@ export class Renderer {
     }
 
     state.robots.forEach((robot, i) => this.robot(robot, this.shown.robots[i], i, s, activeRobots.includes(i), now));
+  }
+
+  /** A battery: dim while loose, lit once it sits in a socket. */
+  private cell(at: Pos, s: number, seated: boolean): void {
+    const x = at.x * s;
+    const y = at.y * s;
+    this.rect(x + s * 0.4, y + s * 0.12, s * 0.2, s * 0.1, '#c9ced9');
+    this.rect(x + s * 0.25, y + s * 0.2, s * 0.5, s * 0.66, seated ? CELL_COLOR : '#3f6b4f');
+    this.label('⚡', x + s / 2, y + s * 0.53, s * 0.36, '#14171f');
   }
 
   private glide(shown: Pos[], target: Pos[], dt: number): void {
