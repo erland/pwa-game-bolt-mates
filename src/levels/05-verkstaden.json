@@ -1,0 +1,15 @@
+{
+  "id": "05",
+  "name": "Verkstaden",
+  "hint": "Byt modul vid bänken. Lyften når över låga spärrar.",
+  "modules": ["none", "none"],
+  "benches": ["lift"],
+  "rows": [
+    "###########",
+    "#&.########",
+    "##A###....#",
+    "#1...^.%.*#",
+    "#.a2*#..+.#",
+    "###########"
+  ]
+}

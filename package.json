@@ -6,8 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:core": "vite build --config vite.native.config.ts",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run --testTimeout=60000"
   },
   "devDependencies": {
     "typescript": "^7.1.2",

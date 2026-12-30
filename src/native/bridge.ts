@@ -1,0 +1,64 @@
+/**
+ * The game core as seen by the tvOS app, which runs it in JavaScriptCore. Every function returns
+ * JSON so that Swift only has to decode and draw: all rules stay on this side.
+ *
+ * Built to tvos/BoltMates/Resources/core.js with `npm run build:core`.
+ */
+import { isDoorOpen, isExitOpen, isPressed, magnetTarget, tileAt } from '../core/rules';
+import { Session } from '../core/session';
+import type { Dir } from '../core/types';
+import { LEVELS } from '../levels';
+
+let index = 0;
+let session = new Session(LEVELS[0]);
+
+function view(): string {
+  const { board, state } = session;
+  return JSON.stringify({
+    index,
+    name: board.name,
+    hint: board.hint,
+    width: board.width,
+    height: board.height,
+    tiles: board.tiles.map((tile, i) => {
+      const p = { x: i % board.width, y: Math.floor(i / board.width) };
+      if (tile.kind === 'button') return { ...tile, active: isPressed(board, state, tile.id) };
+      if (tile.kind === 'door') return { ...tile, active: isDoorOpen(board, state, p) };
+      if (tile.kind === 'bench') return { kind: tile.kind, module: state.benches.find((b) => b.x === p.x && b.y === p.y)?.module };
+      if (tile.kind === 'exit') return { kind: tile.kind, active: isExitOpen(board, state) };
+      return { kind: tile.kind };
+    }),
+    robots: state.robots.map((robot, i) => {
+      const target = magnetTarget(board, state, i);
+      return { ...robot, magnetDistance: target?.distance ?? null };
+    }),
+    boxes: state.boxes,
+    solved: session.solved,
+    canUndo: session.canUndo,
+  });
+}
+
+export function levels(): string {
+  return JSON.stringify(LEVELS.map(({ name }) => name));
+}
+
+export function load(level: number): string {
+  index = Math.max(0, Math.min(Math.trunc(level) || 0, LEVELS.length - 1));
+  session = new Session(LEVELS[index]);
+  return view();
+}
+
+export function command(robot: number, input: Dir | 'action'): string {
+  session.command(robot, input === 'action' ? { type: 'action' } : { type: 'move', dir: input });
+  return view();
+}
+
+export function undo(): string {
+  session.undo();
+  return view();
+}
+
+export function restart(): string {
+  session.restart();
+  return view();
+}

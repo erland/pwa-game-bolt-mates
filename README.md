@@ -1,11 +1,12 @@
 # Bolt Mates
 
 Rutnätsbaserat samarbetspussel: två små robotar får igång en nedstängd fabrik.
-Det här är en webbprototyp (PWA) för att testa idén före en version för Apple TV.
+Spelet byggs för Apple TV (`tvos/`). Webbprototypen (PWA) finns kvar för att prova banor och
+regler; båda kör samma spelkärna.
 
 Spela: https://erland.github.io/tvos-game-bolt-mates/
 
-## Kontroller
+## Kontroller i webbversionen
 
 | | Handkontroll | Tangentbord, 1 spelare | Tangentbord, 2 spelare | Touch |
 |---|---|---|---|---|
@@ -18,6 +19,44 @@ Spela: https://erland.github.io/tvos-game-bolt-mates/
 
 Antalet spelare väljs i menyn. Med två handkontroller styr den första robot 1 och den andra robot 2.
 
+## Apple TV
+
+Du behöver en Mac med **Xcode 16 eller senare** och ett Apple-ID. Node behövs inte för att bygga appen.
+
+### En gång
+
+1. Öppna `tvos/BoltMates.xcodeproj`. Ladda ner tvOS-plattformen om Xcode ber om det
+   (**Settings → Components**).
+2. Lägg till ditt Apple-ID under **Xcode → Settings → Accounts**.
+3. Välj projektet **BoltMates** → målet **BoltMates** → **Signing & Capabilities** och välj ditt
+   **Team**. Om bundle-ID:t är upptaget, ändra det till något eget.
+4. Para ihop Apple TV:n. Mac och TV ska vara på samma nätverk. På TV:n: öppna
+   **Inställningar → Fjärrkontroller och enheter → Fjärrappen och enheter** och låt skärmen vara framme.
+   I Xcode: **Window → Devices and Simulators**, välj din Apple TV, **Pair**, och skriv in koden.
+5. Om TV:n ber om det: slå på **Utvecklarläge** (Inställningar → Integritet och säkerhet) och starta om.
+
+### Bygg och kör
+
+Välj din Apple TV som mål högst upp i Xcode och tryck **⌘R**. **⌘U** kör testerna.
+En simulator går också bra för att se grafiken, men prova styrningen på en riktig Apple TV.
+
+Med ett gratis Apple-ID slutar appen att starta efter sju dagar; kör den från Xcode igen.
+Med ett betalt utvecklarkonto håller den ett år.
+
+### Kontroller på Apple TV
+
+| | Handkontroll | Siri-fjärrkontrollen |
+|---|---|---|
+| Gå | styrkors / vänster spak | klicka i kanten (upp, ner, vänster, höger) |
+| Använd modul | A | klicka i mitten |
+| Byt robot | X, Y, L1, R1 | Spela/Paus |
+| Ångra | B | håll Spela/Paus, eller i menyn |
+| Börja om | Share/View | i menyn |
+| Meny | Menu/Options | Bakåt/Meny |
+
+Två spelare: välj **Spelare: 2** i menyn. Det räcker med en handkontroll plus fjärrkontrollen.
+Para handkontroller med TV:n under **Inställningar → Fjärrkontroller och enheter → Bluetooth**.
+
 ## Utveckling
 
 ```sh
@@ -25,11 +64,13 @@ npm install
 npm run dev      # lokal server
 npm test         # regler + att varje bana går att lösa
 npm run build    # produktionsbygge i dist/
+npm run build:core  # spelkärnan till tvOS-appen (checka in resultatet)
 ```
 
 ## Publicering
 
-GitHub Actions testar och bygger vid varje push. Push till `main` publicerar till GitHub Pages.
+GitHub Actions testar och bygger vid varje push. tvOS-appen byggs och testas på macOS
+(`.github/workflows/tvos.yml`), och skärmbilder från simulatorn sparas som artefakten *screenshots*. Push till `main` publicerar till GitHub Pages.
 En gång måste Pages slås på: **Settings → Pages → Source: GitHub Actions**.
 
 Teknik, regler och nya banor: se [docs/design.md](docs/design.md).

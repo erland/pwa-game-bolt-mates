@@ -1,0 +1,165 @@
+import SpriteKit
+
+/// The whole game: the current level, the menus and what each input does.
+final class GameScene: SKScene {
+    private let core = GameCore()
+    private let input = ControllerInput()
+    private let board = BoardNode()
+    private let titleLabel = SKLabelNode(fontNamed: Fonts.bold)
+    private let hintLabel = SKLabelNode(fontNamed: Fonts.regular)
+    private var menu: MenuNode?
+    private var game: GameView!
+    private var active = 0
+
+    // Launch arguments such as `-level 1 -players 2` override the stored values.
+    private var players = UserDefaults.standard.integer(forKey: "players") == 2 ? 2 : 1
+    private var isCoop: Bool { players == 2 }
+
+    override func didMove(to view: SKView) {
+        backgroundColor = Palette.background
+        anchorPoint = CGPoint(x: 0.5, y: 0.5)
+
+        titleLabel.fontSize = 52
+        titleLabel.fontColor = Palette.text
+        titleLabel.position.y = 440
+        hintLabel.fontSize = 32
+        hintLabel.fontColor = Palette.dimText
+        hintLabel.position.y = -475
+        hintLabel.numberOfLines = 0
+        hintLabel.preferredMaxLayoutWidth = 1600
+        addChild(board)
+        addChild(titleLabel)
+        addChild(hintLabel)
+
+        load(level: UserDefaults.standard.integer(forKey: "level"))
+
+        input.onAction = { [weak self] in self?.handle($0) }
+        input.onChange = { [weak self] in self?.refresh() }
+        input.start()
+    }
+
+    /// Stops held directions from repeating, for instance when the app goes to the background.
+    func releaseInput() {
+        input.releaseAll()
+    }
+
+    private func load(level: Int) {
+        game = core.load(level: level)
+        UserDefaults.standard.set(game.index, forKey: "level")
+        active = 0
+        closeMenu()
+        refresh()
+    }
+
+    private func refresh() {
+        guard game != nil else { return }
+        titleLabel.text = "\(game.index + 1). \(game.name)"
+        hintLabel.text = game.hint
+        board.show(game, active: isCoop ? [0, 1] : [active], fitting: CGSize(width: 1720, height: 780))
+    }
+
+    private func handle(_ action: InputAction) {
+        if let menu {
+            handleInMenu(menu, action)
+            return
+        }
+        // Solo, every device steers the active robot. With two players, each steers their own.
+        let robot = { (player: Int) in self.isCoop ? player : self.active }
+        switch action {
+        case let .direction(player, direction):
+            game = core.move(robot: robot(player), direction)
+        case let .use(player):
+            game = core.use(robot: robot(player))
+        case .switchRobot:
+            if !isCoop { active = 1 - active }
+        case .undo:
+            game = core.undo()
+        case .restart:
+            game = core.restart()
+        case .menu:
+            showMainMenu()
+            return
+        }
+        refresh()
+        if game.solved { showWinMenu() }
+    }
+
+    private func handleInMenu(_ menu: MenuNode, _ action: InputAction) {
+        switch action {
+        case let .direction(_, direction):
+            menu.moveFocus(direction == .up || direction == .left ? -1 : 1)
+        case .use:
+            menu.choose()
+        case .menu, .undo:
+            if !game.solved { closeMenu() }
+        case .switchRobot, .restart:
+            break
+        }
+    }
+
+    private func showMainMenu(focus: Int = 0) {
+        var items = [
+            MenuNode.Item(title: "Fortsätt") { [weak self] in self?.closeMenu() },
+            MenuNode.Item(title: "Ångra") { [weak self] in
+                guard let self else { return }
+                self.game = self.core.undo()
+                self.closeMenu()
+                self.refresh()
+            },
+            MenuNode.Item(title: "Börja om") { [weak self] in
+                guard let self else { return }
+                self.game = self.core.restart()
+                self.closeMenu()
+                self.refresh()
+            },
+        ]
+        items += core.levelNames.enumerated().map { i, name in
+            MenuNode.Item(title: "Bana \(i + 1): \(name)") { [weak self] in self?.load(level: i) }
+        }
+        let playersIndex = items.count
+        items.append(MenuNode.Item(title: "Spelare: \(players)") { [weak self] in
+            guard let self else { return }
+            self.players = self.isCoop ? 1 : 2
+            UserDefaults.standard.set(self.players, forKey: "players")
+            self.refresh()
+            self.showMainMenu(focus: playersIndex)
+        })
+        open(MenuNode(title: "Bolt Mates", items: items, focus: focus, footer: controlsHelp, size: size))
+    }
+
+    private func showWinMenu() {
+        let next = game.index + 1
+        let level = game.index
+        let hasNext = next < core.levelNames.count
+        open(MenuNode(
+            title: "Utgången nådd!",
+            items: [
+                MenuNode.Item(title: hasNext ? "Nästa bana" : "Spela från början") { [weak self] in
+                    self?.load(level: hasNext ? next : 0)
+                },
+                MenuNode.Item(title: "Spela banan igen") { [weak self] in self?.load(level: level) },
+            ],
+            footer: "",
+            size: size
+        ))
+    }
+
+    private var controlsHelp: String {
+        input.hasGamepad
+            ? "A: Använd    B: Ångra    X/Y: Byt robot    View: Börja om"
+            : "Mitten: Använd    Spela/Paus: Byt robot (håll: Ångra)    Bakåt: Meny"
+    }
+
+    private func open(_ node: MenuNode) {
+        closeMenu()
+        input.releaseAll() // a held direction must not keep walking through the menu
+        node.zPosition = 10
+        menu = node
+        addChild(node)
+    }
+
+    private func closeMenu() {
+        menu?.removeFromParent()
+        menu = nil
+    }
+}
