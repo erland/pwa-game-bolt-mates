@@ -3,7 +3,7 @@
 Rutnätsbaserat samarbetspussel: två små robotar får igång en nedstängd fabrik.
 Det här är en webbprototyp (PWA) för att testa idén före en version för Apple TV.
 
-Spela: https://erland.github.io/pwa-game-bolt-mates/
+Spela: https://erland.github.io/tvos-game-bolt-mates/
 
 ## Kontroller
 
