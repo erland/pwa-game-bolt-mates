@@ -7,6 +7,8 @@ export default defineConfig({
   plugins: [
     VitePWA({
       registerType: 'autoUpdate',
+      // Drawings too big to be inlined must also work offline.
+      workbox: { globPatterns: ['**/*.{js,css,html,svg}'] },
       includeAssets: ['icon.svg', 'apple-touch-icon.png'],
       manifest: {
         name: 'Bolt Mates',
