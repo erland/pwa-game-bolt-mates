@@ -10,7 +10,7 @@ Spela: https://erland.github.io/tvos-game-bolt-mates/
 
 | | Handkontroll | Tangentbord, 1 spelare | Tangentbord, 2 spelare | Touch |
 |---|---|---|---|---|
-| Gå | styrkors / spak | pilar / WASD | P1: WASD, P2: pilar | svep från roboten, eller styrkors |
+| Gå | styrkors / spak | pilar / WASD | P1: WASD, P2: pilar | svep från roboten |
 | Använd modul | A | mellanslag | P1: E, P2: Enter | tryck på den valda roboten, eller Använd |
 | Byt robot | X, Y, L1, R1 | Tab / Q | – | tryck på den andra roboten, eller Byt robot |
 | Ångra | B | Z / backsteg | samma | Ångra |
@@ -19,6 +19,7 @@ Spela: https://erland.github.io/tvos-game-bolt-mates/
 
 Ett svep som börjar på en robot kör just den, och väljer den om man spelar ensam. Ett svep någon
 annanstans kör den valda. Med två spelare på pekskärm sveper och trycker var och en på sin egen robot.
+Styrkors och knappar på skärmen är dolda, men kan slås på i menyn (**Skärmknappar**).
 Antalet spelare väljs i menyn. Med två handkontroller styr den första robot 1 och den andra robot 2.
 
 ## Apple TV

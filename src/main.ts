@@ -35,6 +35,8 @@ const store = {
 };
 
 let players = store.get('players') === '2' ? 2 : 1;
+/** Swiping and tapping cover everything, so the on-screen buttons start hidden. */
+let pads = store.get('pads') === '1';
 let levelIndex = Math.min(Number(store.get('level') ?? 0) || 0, LEVELS.length - 1);
 let session = new Session(LEVELS[levelIndex]);
 let active = 0;
@@ -54,6 +56,7 @@ function load(index: number): void {
 
 function refresh(): void {
   app.dataset.players = String(players);
+  app.classList.toggle('pads', pads && app.classList.contains('touch'));
   $('#title').textContent = `${levelIndex + 1}. ${session.board.name}`;
   $('#hint').textContent = session.board.hint;
   $<HTMLButtonElement>('[data-do="undo"]').disabled = !session.canUndo;
@@ -123,6 +126,18 @@ function playersButton(redraw: () => void): [string, () => void] {
   ];
 }
 
+/** Only offered on touch devices. */
+function padsButtons(redraw: () => void): [string, () => void][] {
+  if (!app.classList.contains('touch')) return [];
+  const toggle = () => {
+    pads = !pads;
+    store.set('pads', pads ? '1' : '0');
+    refresh();
+    redraw();
+  };
+  return [[`Skärmknappar: ${pads ? 'på' : 'av'}`, toggle]];
+}
+
 function titleScreen(): void {
   const started = store.get('started') === '1';
   const buttons: [string, () => void][] = started
@@ -136,7 +151,12 @@ function titleScreen(): void {
     text: 'Två små robotar. En nedstängd fabrik.',
     full: true,
     help: true,
-    buttons: [...buttons, ['Välj bana', () => levelSelect(titleScreen)], playersButton(titleScreen)],
+    buttons: [
+      ...buttons,
+      ['Välj bana', () => levelSelect(titleScreen)],
+      playersButton(titleScreen),
+      ...padsButtons(titleScreen),
+    ],
   });
 }
 
@@ -161,6 +181,7 @@ function menu(): void {
       ['Fortsätt', close],
       ['Välj bana', () => levelSelect(menu)],
       playersButton(menu),
+      ...padsButtons(menu),
       ['Till startskärmen', titleScreen],
     ],
   });
@@ -280,8 +301,15 @@ window.addEventListener('keydown', (e) => {
   moveFocus(e.code === 'ArrowUp' ? -1 : 1);
 });
 
-// Show the on-screen controls on touch devices.
-window.addEventListener('touchstart', () => app.classList.add('touch'), { passive: true, once: true });
+// Touch devices get help texts about tapping, and may turn on the on-screen buttons.
+window.addEventListener(
+  'touchstart',
+  () => {
+    app.classList.add('touch');
+    refresh();
+  },
+  { passive: true, once: true },
+);
 if (window.matchMedia('(pointer: coarse)').matches) app.classList.add('touch');
 
 function frame(now: number): void {
