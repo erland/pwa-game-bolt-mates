@@ -156,6 +156,9 @@ Lägg en JSON-fil i `src/levels/`, lägg till den i `src/levels/index.ts` och k�
 '%' kraftcell   '+' uttag (lika många som celler)
 '=' rör (bara lådor och celler)
 '^' låg spärr   '&' verkstadsbänk (modulen anges i "benches", i läsordning)
+'!' eld   '-' is   'x' sprucket golv   'G' glaslåda
+'m' krympmaskin   ':' ventil   'o' teleport (två stycken)
+'>' '<' 'v' 'n' laser åt det hållet   '3' '4' platta för robot 1 eller 2
 ```
 
 `npm test` visar att banan går att lösa. `solve(board, state, allow)` kan förbjuda vissa drag
