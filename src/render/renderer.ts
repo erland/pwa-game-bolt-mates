@@ -6,12 +6,17 @@ import { sprite } from './sprites';
 export const ROBOT_COLORS = ['#ff9f43', '#4dd4c6'];
 const DOOR_COLORS: Record<string, string> = { a: '#e8c547', b: '#c084fc', c: '#60a5fa', d: '#f472b6' };
 
+/** How far a drawing that faces down has to turn to face each way. */
+const HEADINGS = { down: 0, left: Math.PI / 2, up: Math.PI, right: -Math.PI / 2 };
+
 export class Renderer {
   private readonly ctx: CanvasRenderingContext2D;
   /** Positions as drawn; they glide towards the real grid positions. */
   private shown: { robots: Pos[]; boxes: Pos[] } = { robots: [], boxes: [] };
   private session: Session | null = null;
   private last = 0;
+  /** The way each robot is drawn facing, in radians; it turns towards the real direction. */
+  private headings: number[] = [];
   /** Puffs of dust behind robots that are rolling. */
   private dust: { x: number; y: number; born: number }[] = [];
   /** Where the board was last drawn inside the canvas, in CSS pixels. */
@@ -29,6 +34,7 @@ export class Renderer {
       this.session = session;
       this.shown = { robots: state.robots.map((p) => ({ ...p })), boxes: state.boxes.map((p) => ({ ...p })) };
       this.dust = [];
+      this.headings = state.robots.map((r) => HEADINGS[r.dir]);
     }
     // Ice does the same to robots.
     this.glide(this.shown.robots, state.robots, dt, true);
@@ -55,9 +61,20 @@ export class Renderer {
         const py = y * s;
         if (tile.kind === 'void') continue;
         if (tile.kind === 'wall') {
-          // A brick front shows where the floor lies below the wall.
-          const below = tileAt(board, { x, y: y + 1 }).kind;
-          this.image(below === 'wall' || below === 'void' ? 'wall-top' : 'wall-front', px, py, s);
+          this.image('wall', px, py, s);
+          // A light rim wherever the wall meets something other than wall.
+          for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
+            const next = tileAt(board, { x: x + dx, y: y + dy }).kind;
+            if (next === 'wall' || next === 'void') continue;
+            const t = s * 0.1;
+            this.rect(px + (dx > 0 ? s - t : 0), py + (dy > 0 ? s - t : 0), dx ? t : s, dy ? t : s, '#e8b478');
+          }
+          // Fill in the notch where the rim turns a corner.
+          for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+            const solid = (ox: number, oy: number) => ['wall', 'void'].includes(tileAt(board, { x: x + ox, y: y + oy }).kind);
+            if (solid(dx, dy) || !solid(dx, 0) || !solid(0, dy)) continue;
+            this.rect(px + (dx > 0 ? s * 0.9 : 0), py + (dy > 0 ? s * 0.9 : 0), s * 0.1, s * 0.1, '#e8b478');
+          }
           continue;
         }
         const kind = kindAt(board, state, { x, y });
@@ -70,6 +87,7 @@ export class Renderer {
         this.image((x * 7 + y * 3) % 5 === 0 ? 'floor-2' : 'floor-1', px, py, s);
         // Walls cast a short shadow onto the floor.
         if (tileAt(board, { x, y: y - 1 }).kind === 'wall') this.rect(px, py, s, s * 0.1, 'rgba(40, 18, 8, 0.3)');
+        if (tileAt(board, { x: x - 1, y }).kind === 'wall') this.rect(px, py, s * 0.1, s, 'rgba(40, 18, 8, 0.3)');
         const mid = { x: px + s / 2, y: py + s / 2 };
         const circle = (r: number, color: string, width = 0) => {
           ctx.beginPath();
@@ -202,11 +220,14 @@ export class Renderer {
         const at = this.shown.robots[i];
         const moving = !robot.carried && (at.x !== robot.x || at.y !== robot.y);
         if (moving && now - (this.dust.at(-1)?.born ?? 0) > 60) this.dust.push({ x: at.x, y: at.y, born: now });
+        // Turn the shortest way round.
+        const turn = Math.atan2(Math.sin(HEADINGS[robot.dir] - this.headings[i]), Math.cos(HEADINGS[robot.dir] - this.headings[i]));
+        this.headings[i] += Math.sign(turn) * Math.min(Math.abs(turn), dt / 40);
         const scale = robot.carried ? 0.55 : robot.small ? 0.65 : 1;
         ctx.save();
         ctx.translate((at.x + 0.5) * s, (at.y + (robot.carried ? 0.15 : 0.5)) * s);
         ctx.scale(scale, scale);
-        this.robot(robot, i, s, activeRobots.includes(i), now, moving);
+        this.robot(robot, i, this.headings[i], s, activeRobots.includes(i), now, moving);
         ctx.restore();
       });
   }
@@ -271,31 +292,33 @@ export class Renderer {
   }
 
   /** Draws around the origin. */
-  private robot(robot: Robot, i: number, s: number, active: boolean, now: number, moving: boolean): void {
+  private robot(robot: Robot, i: number, heading: number, s: number, active: boolean, now: number, moving: boolean): void {
     const ctx = this.ctx;
-    // Shadow and, for a steered robot, a ring at its feet.
+    // Shadow and, for a steered robot, a ring around it.
     ctx.fillStyle = 'rgba(30, 12, 4, 0.35)';
     ctx.beginPath();
-    ctx.ellipse(0, s * 0.39, s * 0.36, s * 0.1, 0, 0, Math.PI * 2);
+    ctx.arc(s * 0.04, s * 0.07, s * 0.38, 0, Math.PI * 2);
     ctx.fill();
     if (active) {
       ctx.strokeStyle = '#ffe9a8';
       ctx.lineWidth = s * 0.05;
       ctx.beginPath();
-      ctx.ellipse(0, s * 0.37, s * (0.44 + Math.sin(now / 220) * 0.02), s * 0.15, 0, 0, Math.PI * 2);
+      ctx.arc(0, 0, s * (0.48 + Math.sin(now / 220) * 0.015), 0, Math.PI * 2);
       ctx.stroke();
     }
-    // Breathing while idle, bouncing while rolling. The feet stay put.
-    const squash = moving ? Math.sin(now / 35) * 0.05 : Math.sin(now / 420 + i * 2) * 0.02;
-    const view = robot.dir === 'up' ? 'up' : robot.dir === 'down' ? 'down' : 'side';
+    // Breathing while idle; rolling moves the treads and stretches the body a little.
+    const stretch = moving ? Math.sin(now / 45) * 0.03 : Math.sin(now / 420 + i * 2) * 0.015;
     // Now and then they blink, not both at once.
-    const blink = view !== 'up' && (now + i * 1700) % 3400 < 130 ? '-blink' : '';
+    let frame = (now + i * 1700) % 3400 < 130 ? '-blink' : '';
+    if (moving) frame = Math.floor(now / 60) % 2 ? '-roll' : '';
     ctx.save();
-    ctx.translate(0, s * 0.42);
-    ctx.scale((robot.dir === 'left' ? -1 : 1) * (1 - squash), 1 + squash);
-    this.image(`robot-${i + 1}-${view}${blink}`, -s / 2, -s * 0.94, s);
+    ctx.rotate(heading);
+    ctx.scale(1 - stretch, 1 + stretch);
+    this.image(`robot-${i + 1}${frame}`, -s / 2, -s / 2, s);
     ctx.restore();
-    if (robot.module !== 'none') this.image(`module-${robot.module}`, s * 0.14, -s * 0.52, s * 0.38);
+    // The number and the module stay upright.
+    this.label(String(i + 1), 0, s * 0.01, s * 0.18, '#3a2418');
+    if (robot.module !== 'none') this.image(`module-${robot.module}`, s * 0.16, -s * 0.54, s * 0.38);
   }
 
   private rect(x: number, y: number, w: number, h: number, color: string): void {
