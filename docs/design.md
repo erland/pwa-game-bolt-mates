@@ -1,25 +1,91 @@
 # Teknik och design
 
+## Koncept
+
+Rutnätsbaserat samarbetspussel, Sokoban-inspirerat, med enkel grafik. Två små robotar får igång
+en nedstängd fabrik: få kraftcellerna på plats och ta er båda till utgången.
+
+- 1–2 spelare. Ensam växlar man robot med en knapp.
+- Ångra finns från början.
+- Målplattform är Apple TV. Det normala är handkontroll, men det går även att spela med Siri-fjärrkontrollen.
+
+### Moduler
+
+En modul per robot, och vilka de får varierar mellan banorna. Knappen som använder modulen heter **Använd**.
+
+| Modul | Verkan | Finns |
+|---|---|---|
+| Magnet | drar lådor | ja |
+| Kolv | skjuter lådor flera rutor, tills de tar emot | nej |
+| Lykta | gör dolda block synliga och solida | nej |
+| Isstråle | gör golvet halt | nej |
+| Lyft | bär medspelaren över hinder | nej |
+
+**Verkstad:** på vissa banor kan man byta modul mitt i banan, en robot åt gången, och ordningen
+ska spela roll.
+
+### Världar och banor
+
+Världar med cirka tio banor. Varje värld introducerar en modul och kombinerar den sedan med tidigare.
+
+| # | Bana | Idé | Status |
+|---|---|---|---|
+| 1 | Hej, kollega | utan moduler; knappar öppnar varandras dörrar | klar |
+| 2 | Dragkampen | magneten drar loss en låda, den andra knuffar den till en knapp | klar |
+| 3 | Rörposten | magneten drar fram, kolven skjuter in i en trång tunnel | |
+| 4 | Stoppklossen | medspelaren står så att en skjuten låda stannar på knappen | |
+| 5 | Verkstaden | byte till lyft medan den andra håller strömknappen | |
+
+### Ledtexter
+
+Ledtexter nämner aldrig knappar på en viss enhet, eftersom samma banfiler används överallt.
+
+### Öppna frågor
+
+- Är kraftcellerna samma sak som lådorna, eller egna föremål med särskilda uttag?
+  Behöver avgöras innan de införs; bana 1–2 har inga.
+
 ## Teknik
 
-TypeScript, Vite, Canvas 2D, Vitest och `vite-plugin-pwa`. Ingen spelmotor: ett rutnätspussel behöver ingen.
+Spelkärnan skrivs **en gång**, i TypeScript, och delas:
 
-## Struktur
+- **Webbprototypen** (Vite, Canvas 2D, PWA) lever kvar för att prova banor och regler.
+  Den går att spela med enbart pekskärm.
+- **tvOS-appen** (Swift, SpriteKit, GameController) kör samma `src/core` och `src/levels`
+  i JavaScriptCore. Swift innehåller inga spelregler; bara grafik, menyer och inmatning.
 
 ```
 src/core/     spellogik utan webbkod: typer, banläsning, regler, ångra, lösare
 src/levels/   en JSON-fil per bana + index.ts (ordningen)
-src/render/   ritar tillståndet på canvas
-src/input/    tangentbord, handkontroll, touch -> gemensamma InputAction
-src/main.ts   menyer och koppling mellan delarna
-tests/        regeltester och bantester
+src/native/   bryggan mot tvOS: kommandon in, en ritbar bild (JSON) ut
+src/render/   ritar tillståndet på canvas (webben)
+src/input/    tangentbord, handkontroll, touch -> gemensamma InputAction (webben)
+src/main.ts   menyer och koppling mellan delarna (webben)
+tvos/         Xcode-projektet
+tests/        regeltester, bantester och bryggans test
 ```
 
-## Vägen till Apple TV
+### core.js
 
-tvOS har ingen webbvy, så PWA:n kan inte paketeras som app. Spelet skrivs om i Swift
-(SpriteKit, GameController). Det som återanvänds är banfilerna, reglerna och testfallen:
-`src/core` är liten, deterministisk och utan webbberoenden för att kunna översättas rakt av.
+`npm run build:core` bygger `src/native/bridge.ts` med hela kärnan och banorna till
+`tvos/BoltMates/Resources/core.js`. Filen är incheckad, så Xcode behöver inte Node.
+**Bygg om och checka in den när `src/core`, `src/levels` eller `src/native` ändras** –
+GitHub Actions stoppar annars.
+
+Kärnan får inte använda webb- eller Node-API:er; JavaScriptCore har bara själva språket.
+
+När `Module` får nya värden eller en ny sorts ruta införs: uppdatera `bridge.ts`,
+`tvos/BoltMates/GameView.swift` och `BoardNode.swift` samt webbens `renderer.ts`.
+
+### tvOS
+
+- `GameViewController` är en `GCEventViewController`, så knapptryck går bara till spelet och inte
+  till tvOS fokusmotor. Menyerna ritas därför i SpriteKit (`MenuNode`).
+- Första handkontrollen är spelare 1, andra spelare 2. Siri-fjärrkontrollen tar nästa lediga plats.
+- Fjärrkontrollen går på klick, inte svep, så att en snudd på ytan inte flyttar roboten.
+- Inför App Store: Bakåt/Meny öppnar nu alltid spelets meny, och man lämnar appen med TV-knappen.
+  Apple brukar kräva att Bakåt från en huvudmeny går till hemskärmen, så det behövs när en
+  startskärm byggs. Appikon saknas också.
 
 ## Regler (nuvarande tolkning)
 
@@ -31,10 +97,11 @@ tvOS har ingen webbvy, så PWA:n kan inte paketeras som app. Spelet skrivs om i 
   men inte genom väggar, stängda dörrar eller robotar. Står lådan intill backar roboten och drar den med sig.
 - Banan är klar när båda robotarna står på en utgång.
 - Ångra och börja om är gemensamma för båda spelarna. Även en omstart kan ångras.
+- Verkstaden: modulen ligger redan i tillståndet, så ett byte kan ångras som allt annat.
 
 ## Ny bana
 
-Lägg en JSON-fil i `src/levels/` och lägg till den i `src/levels/index.ts`.
+Lägg en JSON-fil i `src/levels/`, lägg till den i `src/levels/index.ts` och kör `npm run build:core`.
 
 ```
 ' ' tomt   '#' vägg   '.' golv   '~' grop   '*' utgång
@@ -44,9 +111,3 @@ Lägg en JSON-fil i `src/levels/` och lägg till den i `src/levels/index.ts`.
 
 `npm test` visar att banan går att lösa. `solve(board, state, allow)` kan förbjuda vissa drag
 för att bevisa att ett visst knep verkligen krävs, se `tests/levels.test.ts`.
-
-## Kommande
-
-- Bana 3–5: kolv (Rörposten, Stoppklossen), verkstad och lyft (Verkstaden), kraftceller.
-- Kraftceller behövs inte i bana 1–2 och är inte införda än.
-- Verkstaden: modulen ligger redan i tillståndet, så ett byte kan ångras som allt annat.
