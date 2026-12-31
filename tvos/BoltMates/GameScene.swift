@@ -20,6 +20,8 @@ final class GameScene: SKScene {
     /// The robot standing on a cracked floor, and for how long it has stood there.
     private var crack: (at: Cracking?, time: TimeInterval) = (nil, 0)
     private var lastUpdate: TimeInterval = 0
+    /// How long the blinking lasers have been as they are.
+    private var blinked: TimeInterval = 0
     /// How long a robot has been destroyed for.
     private var deadFor: TimeInterval = 0
 
@@ -73,6 +75,7 @@ final class GameScene: SKScene {
         lastUpdate = currentTime
         guard game != nil else { return }
         mourn(elapsed)
+        pulse(elapsed)
         if game.cracking != crack.at {
             crack = (game.cracking, 0)
             sounds.stop("spricka")
@@ -100,6 +103,26 @@ final class GameScene: SKScene {
         refresh()
     }
 
+    /// Runs the blinking lasers, which wait in menus.
+    private func pulse(_ elapsed: TimeInterval) {
+        guard game.blinkTime > 0, menu == nil, game.lost == nil, !game.solved else { return }
+        blinked += elapsed
+        if blinked >= game.blinkTime {
+            blinked = 0
+            game = core.blink()
+            sounds.play(game.sounds)
+            refresh()
+        }
+        let left = game.blinkTime - blinked
+        board.warnLasers(game.lit ? 0 : max(0, 1 - left / game.blinkWarn))
+    }
+
+    private func restartLevel() {
+        sounds.stopAll()
+        game = core.restart()
+        blinked = 0
+    }
+
     /// Shows the lost screen once the robot's end has played out.
     private func mourn(_ elapsed: TimeInterval) {
         guard let lost = game.lost else {
@@ -119,6 +142,7 @@ final class GameScene: SKScene {
     private func load(level: Int) {
         sounds.stopAll()
         game = core.load(level: level)
+        blinked = 0
         UserDefaults.standard.set(game.index, forKey: "level")
         UserDefaults.standard.set(true, forKey: "started")
         active = 0
@@ -153,8 +177,7 @@ final class GameScene: SKScene {
         case .back:
             return
         case .restart:
-            sounds.stopAll()
-            game = core.restart()
+            restartLevel()
         case .menu:
             showPauseMenu()
             return
@@ -170,8 +193,7 @@ final class GameScene: SKScene {
     private func showLostMenu(_ cause: String) {
         let again: () -> Void = { [weak self] in
             guard let self else { return }
-            self.sounds.stopAll()
-            self.game = self.core.restart()
+            self.restartLevel()
             self.closeMenu()
             self.refresh()
         }
@@ -257,8 +279,7 @@ final class GameScene: SKScene {
             MenuNode.Item(title: "Fortsätt", choose: resume),
             MenuNode.Item(title: "Börja om") { [weak self] in
                 guard let self else { return }
-                self.sounds.stopAll()
-                self.game = self.core.restart()
+                self.restartLevel()
                 self.closeMenu()
                 self.refresh()
             },

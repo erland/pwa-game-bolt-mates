@@ -1,4 +1,4 @@
-import { crackingRobot, DELTA, destroyed, isDoorOpen, isExitOpen, isPressed, kindAt, laserBeams, magnetTarget, tileAt } from '../core/rules';
+import { comingBeams, crackingRobot, DELTA, destroyed, isDoorOpen, isExitOpen, isPressed, kindAt, laserBeams, magnetTarget, tileAt } from '../core/rules';
 import type { Session } from '../core/session';
 import type { Pos, Robot } from '../core/types';
 import { sprite } from './sprites';
@@ -38,7 +38,8 @@ export class Renderer {
   }
 
   /** `crumbling` is how close a cracked floor is to giving way under a robot, 0 to 1. */
-  draw(session: Session, activeRobots: number[], now: number, crumbling = 0): void {
+  /** `warning` is how close the blinking lasers are to lighting up, once that should be shown. */
+  draw(session: Session, activeRobots: number[], now: number, crumbling = 0, warning = 0): void {
     const dt = Math.min(now - this.last, 50);
     this.last = now;
     this.frameTime = dt;
@@ -129,7 +130,7 @@ export class Renderer {
         } else if (tile.kind === 'sensor') {
           this.image(`sensor-${tile.robot + 1}`, px, py, s);
         } else if (tile.kind === 'emitter') {
-          this.turned('emitter', mid.x, mid.y, s, Math.atan2(DELTA[tile.dir].y, DELTA[tile.dir].x));
+          this.turned(tile.blinking ? 'emitter-blink' : 'emitter', mid.x, mid.y, s, Math.atan2(DELTA[tile.dir].y, DELTA[tile.dir].x));
         } else if (tile.kind === 'exit') {
           const open = isExitOpen(board, state);
           this.image(open ? 'exit-on' : 'exit-off', px, py, s);
@@ -176,6 +177,15 @@ export class Renderer {
       ctx.stroke();
       ctx.setLineDash([]);
     });
+
+    // A faint line shows where a blinking laser will shine, flickering just before it does.
+    const flicker = warning > 0 && Math.floor(now / 90) % 2 === 0;
+    for (const beam of comingBeams(board, state)) {
+      const thick = s * (flicker ? 0.09 : 0.04);
+      const color = `rgba(255, 59, 59, ${flicker ? 0.75 : 0.25})`;
+      if (beam.horizontal) this.rect(beam.x * s, (beam.y + 0.5) * s - thick / 2, s, thick, color);
+      else this.rect((beam.x + 0.5) * s - thick / 2, beam.y * s, thick, s, color);
+    }
 
     // A red beam with a hot core.
     for (const beam of laserBeams(board, state)) {

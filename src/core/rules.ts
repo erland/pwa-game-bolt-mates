@@ -285,16 +285,13 @@ function use(board: Board, state: State, i: number): State {
   }
 }
 
-/** The tiles that laser light reaches right now. */
-export function laserBeams(board: Board, state: State): (Pos & { horizontal: boolean })[] {
-  const lit = state.robots.some((r, i) => {
-    const t = tileAt(board, r);
-    return t.kind === 'sensor' && t.robot === i;
-  });
-  if (!lit) return [];
-  const beams: (Pos & { horizontal: boolean })[] = [];
+type Beam = Pos & { horizontal: boolean };
+
+/** The light from every emitter that `on` picks out. */
+function trace(board: Board, state: State, on: (blinking: boolean) => boolean): Beam[] {
+  const beams: Beam[] = [];
   board.tiles.forEach((tile, i) => {
-    if (tile.kind !== 'emitter') return;
+    if (tile.kind !== 'emitter' || !on(tile.blinking)) return;
     let p = step({ x: i % board.width, y: Math.floor(i / board.width) }, tile.dir);
     for (;;) {
       const kind = kindAt(board, state, p);
@@ -307,6 +304,40 @@ export function laserBeams(board: Board, state: State): (Pos & { horizontal: boo
     }
   });
   return beams;
+}
+
+/** The tiles that laser light reaches right now. */
+export function laserBeams(board: Board, state: State): Beam[] {
+  const plate = state.robots.some((r, i) => {
+    const t = tileAt(board, r);
+    return t.kind === 'sensor' && t.robot === i;
+  });
+  return trace(board, state, (blinking) => (blinking ? state.lit : plate));
+}
+
+/** Where the blinking lasers that are off now will shine, so that it can be shown in advance. */
+export function comingBeams(board: Board, state: State): Beam[] {
+  return state.lit ? [] : trace(board, state, (blinking) => blinking);
+}
+
+/** How long a blinking laser is off and on, and how long it warns before it lights up. */
+export const BLINK_OFF_MS = 2000;
+export const BLINK_ON_MS = 2000;
+export const BLINK_WARN_MS = 700;
+
+/**
+ * How long the blinking lasers stay as they are, or 0 on a level without any. As with cracked
+ * floors, the core has no clock: whoever shows the game sends 'wait' when the time is up.
+ */
+export function blinkTime(board: Board, state: State): number {
+  if (!board.tiles.some((t) => t.kind === 'emitter' && t.blinking)) return 0;
+  return state.lit ? BLINK_ON_MS : BLINK_OFF_MS;
+}
+
+/** A robot that laser light falls on is destroyed. */
+function burn(board: Board, state: State): State {
+  const hit = laserBeams(board, state).some((p) => state.robots.some((r) => same(r, p)));
+  return hit ? { ...state, lost: 'laser' } : state;
 }
 
 /** The robots that have just been destroyed, for whoever shows it happening. */
@@ -324,10 +355,9 @@ export function destroyed(board: Board, state: State): number[] {
 /** Returns the same object when nothing at all happened. */
 export function apply(board: Board, state: State, robot: number, command: Command): State {
   if (state.lost) return state;
+  if (command.type === 'wait') return blinkTime(board, state) ? burn(board, { ...state, lit: !state.lit }) : state;
   const next = command.type === 'move' ? move(board, state, robot, command.dir) : use(board, state, robot);
-  if (next === state || next.lost) return next;
-  const burnt = laserBeams(board, next).some((p) => next.robots.some((r) => same(r, p)));
-  return burnt ? { ...next, lost: 'laser' } : next;
+  return next === state || next.lost ? next : burn(board, next);
 }
 
 /** The exit opens once every socket holds a power cell. Levels without sockets are always open. */
