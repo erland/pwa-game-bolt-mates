@@ -18,7 +18,10 @@
       <button data-do="restart">Börja om</button>
     </header>
     <canvas id="board" aria-label="Spelplan"></canvas>
-    <p id="hint"></p>
+    <div id="foot">
+      <ul id="status" aria-label="Robotarnas förmågor"></ul>
+      <p id="hint"></p>
+    </div>
     <div class="pad dpad p1" data-player="0"><button class="up" data-dir="up" aria-label="Upp">▲</button><button class="left" data-dir="left" aria-label="Vänster">◀</button><button class="right" data-dir="right" aria-label="Höger">▶</button><button class="down" data-dir="down" aria-label="Ner">▼</button></div>
     <div class="pad buttons p1" data-player="0">
       <button class="round" data-do="action">Använd</button>

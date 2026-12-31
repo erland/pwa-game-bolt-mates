@@ -31,13 +31,33 @@ button:disabled { opacity: 0.4; cursor: default; }
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   display: grid;
   grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
-  grid-template-areas: 'header' 'board' 'hint';
+  grid-template-areas: 'header' 'board' 'foot';
 }
 
 header { grid-area: header; display: flex; gap: 8px; align-items: center; padding: 8px; }
 h1 { flex: 1; margin: 0; font-size: 1.05rem; text-align: center; }
 #board { grid-area: board; width: 100%; height: 100%; min-height: 0; touch-action: none; }
-#hint { grid-area: hint; margin: 0; padding: 8px 12px; text-align: center; color: #cbb3a0; }
+#foot { grid-area: foot; min-width: 0; }
+#hint { margin: 0; padding: 6px 12px 8px; text-align: center; color: #cbb3a0; }
+
+/* What each robot can do right now */
+#status { display: flex; justify-content: center; gap: 8px; margin: 0; padding: 6px 8px 0; list-style: none; }
+#status li {
+  display: flex;
+  flex: 0 1 15rem;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+  padding: 4px 8px;
+  border: 2px solid #4a342a;
+  border-radius: 12px;
+  font-size: 0.85rem;
+  line-height: 1.2;
+}
+#status li.active { border-color: #ffe9a8; }
+#status img { width: 32px; height: 32px; flex: none; }
+#status b { display: block; }
+#status small { display: block; color: #cbb3a0; font-size: 0.75rem; }
 
 /* On-screen controls: touch devices only, and only if turned on in the menu */
 .pad { display: none; }
@@ -63,14 +83,14 @@ h1 { flex: 1; margin: 0; font-size: 1.05rem; text-align: center; }
 /* Portrait */
 #app.pads {
   grid-template: auto minmax(0, 1fr) auto auto / 1fr 1fr;
-  grid-template-areas: 'header header' 'board board' 'hint hint' 'dpad buttons';
+  grid-template-areas: 'header header' 'board board' 'foot foot' 'dpad buttons';
 }
 .pads .dpad.p1 { grid-area: dpad; justify-self: start; }
 .pads .buttons.p1 { grid-area: buttons; justify-self: end; }
 
 #app.pads[data-players='2'] {
   grid-template: auto minmax(0, 1fr) auto auto auto / 1fr 1fr;
-  grid-template-areas: 'header header' 'board board' 'hint hint' 'b1 b2' 'd1 d2';
+  grid-template-areas: 'header header' 'board board' 'foot foot' 'b1 b2' 'd1 d2';
 }
 [data-players='2'] .dpad { --key: 44px; justify-self: center !important; }
 [data-players='2'] .buttons { justify-self: center !important; }
@@ -83,14 +103,14 @@ h1 { flex: 1; margin: 0; font-size: 1.05rem; text-align: center; }
 @media (orientation: landscape) {
   #app.pads {
     grid-template: auto minmax(0, 1fr) auto / auto minmax(0, 1fr) auto;
-    grid-template-areas: 'header header header' 'dpad board buttons' 'dpad hint buttons';
+    grid-template-areas: 'header header header' 'dpad board buttons' 'dpad foot buttons';
   }
   .pads .dpad.p1 { align-self: center; }
   .pads .buttons.p1 { align-self: center; }
 
   #app.pads[data-players='2'] {
     grid-template: auto minmax(0, 1fr) auto auto / auto minmax(0, 1fr) auto;
-    grid-template-areas: 'header header header' 'b1 board b2' 'd1 board d2' 'd1 hint d2';
+    grid-template-areas: 'header header header' 'b1 board b2' 'd1 board d2' 'd1 foot d2';
   }
   [data-players='2'] .dpad { --key: 46px; }
 }

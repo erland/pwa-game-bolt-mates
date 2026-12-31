@@ -1,13 +1,14 @@
 import './style.css';
 import { apply, canUse, CRACK_MS, crackingRobot, DELTA } from './core/rules';
 import { Session } from './core/session';
-import type { Dir, Pos } from './core/types';
+import type { Dir, Pos, Robot } from './core/types';
 import type { InputAction } from './input/actions';
 import { createGamepadPoller } from './input/gamepad';
 import { bindKeyboard } from './input/keyboard';
 import { bindTouch } from './input/touch';
 import { LEVELS } from './levels';
 import { Renderer } from './render/renderer';
+import { spriteUrl } from './render/sprites';
 
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 
@@ -91,11 +92,37 @@ function load(index: number): void {
   refresh();
 }
 
+const MODULES = {
+  none: ['Ingen modul', 'kan gå och knuffa'],
+  magnet: ['Magnet', 'drar lådor'],
+  piston: ['Kolv', 'skjuter iväg lådor'],
+  lift: ['Lyft', 'bär kollegan'],
+};
+
+/** One robot in the row under the board: its module, or what stops it from using one. */
+function statusItem(robot: Robot, i: number): HTMLLIElement {
+  const [name, does] = robot.carried ? ['Blir buren', 'väntar'] : robot.small ? ['Liten', 'orkar ingenting'] : MODULES[robot.module];
+  const picture = (sprite: string) => Object.assign(document.createElement('img'), { src: spriteUrl(sprite), alt: '' });
+  const text = document.createElement('span');
+  text.append(
+    Object.assign(document.createElement('b'), { textContent: name }),
+    Object.assign(document.createElement('small'), { textContent: does }),
+  );
+  const item = document.createElement('li');
+  item.classList.toggle('active', !coop() && i === active);
+  item.ariaLabel = `Robot ${i + 1}: ${name}, ${does}`;
+  item.append(picture(`robot-${i + 1}-full`));
+  if (robot.module !== 'none') item.append(picture(`module-${robot.module}`));
+  item.append(text);
+  return item;
+}
+
 function refresh(): void {
   app.dataset.players = String(players);
   app.classList.toggle('pads', pads && app.classList.contains('touch'));
   $('#title').textContent = `${levelIndex + 1}. ${session.board.name}`;
   $('#hint').textContent = session.board.hint;
+  $('#status').replaceChildren(...session.state.robots.map(statusItem));
   $<HTMLButtonElement>('[data-do="undo"]').disabled = !session.canUndo;
   for (const b of app.querySelectorAll<HTMLButtonElement>('[data-do="action"]')) {
     const player = Number(b.closest<HTMLElement>('[data-player]')!.dataset.player);

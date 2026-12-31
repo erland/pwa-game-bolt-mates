@@ -1,6 +1,11 @@
 /** The drawings in art/. They are shared source files: one SVG per sprite. */
 const urls = import.meta.glob<string>('../../art/*.svg', { eager: true, query: '?url', import: 'default' });
 
+/** The address of a drawing, for use outside the canvas. */
+export function spriteUrl(name: string): string {
+  return urls[`../../art/${name}.svg`];
+}
+
 const images = new Map<string, HTMLImageElement>();
 for (const [path, url] of Object.entries(urls)) {
   const image = new Image();

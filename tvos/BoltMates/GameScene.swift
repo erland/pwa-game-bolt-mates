@@ -8,6 +8,7 @@ final class GameScene: SKScene {
     private let core = GameCore()
     private let input = ControllerInput()
     private let board = BoardNode()
+    private let status = StatusNode()
     private let titleLabel = SKLabelNode(fontNamed: Fonts.bold)
     private let hintLabel = SKLabelNode(fontNamed: Fonts.regular)
     private var menu: MenuNode?
@@ -30,10 +31,13 @@ final class GameScene: SKScene {
         titleLabel.position.y = 440
         hintLabel.fontSize = 32
         hintLabel.fontColor = Palette.dimText
-        hintLabel.position.y = -475
+        hintLabel.position.y = -480
+        status.position.y = -405
+        board.position.y = 15
         hintLabel.numberOfLines = 0
         hintLabel.preferredMaxLayoutWidth = 1600
         addChild(board)
+        addChild(status)
         addChild(titleLabel)
         addChild(hintLabel)
 
@@ -96,7 +100,8 @@ final class GameScene: SKScene {
         guard game != nil else { return }
         titleLabel.text = "\(game.index + 1). \(game.name)"
         hintLabel.text = game.hint
-        board.show(game, active: isCoop ? [0, 1] : [active], fitting: CGSize(width: 1720, height: 780))
+        board.show(game, active: isCoop ? [0, 1] : [active], fitting: CGSize(width: 1720, height: 720))
+        status.show(game.robots, active: isCoop ? nil : active)
     }
 
     private func handle(_ action: InputAction) {
