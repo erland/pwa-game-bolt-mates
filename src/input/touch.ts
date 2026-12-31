@@ -33,7 +33,7 @@ export function bindTouch(
       window.addEventListener('pointerup', release);
       window.addEventListener('pointercancel', release);
     } else {
-      const type = el.dataset.do as 'action' | 'switch' | 'undo' | 'restart' | 'menu';
+      const type = el.dataset.do as 'action' | 'switch' | 'restart' | 'menu';
       emit(type === 'action' ? { type, player } : { type });
     }
   });
@@ -42,7 +42,7 @@ export function bindTouch(
   root.addEventListener('click', (e) => {
     if (e.detail !== 0) return;
     const type = (e.target as HTMLElement).closest<HTMLElement>('[data-do]')?.dataset.do;
-    if (type === 'undo' || type === 'restart' || type === 'menu' || type === 'switch') emit({ type });
+    if (type === 'restart' || type === 'menu' || type === 'switch') emit({ type });
   });
 
   // One entry per finger, so that two players can tap their robots at the same time.

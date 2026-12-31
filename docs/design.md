@@ -6,7 +6,8 @@ Rutnätsbaserat samarbetspussel, Sokoban-inspirerat, med enkel grafik. Två små
 en nedstängd fabrik: få kraftcellerna på plats och ta er båda till utgången.
 
 - 1–2 spelare. Ensam växlar man robot med en knapp.
-- Ångra finns från början. En förstörd robot går däremot inte att ångra.
+- Ingen ångra: ett misstag rättas genom att börja om banan. Ångra fanns först, men gjorde spelet för
+  enkelt och mer komplicerat.
 - Målplattform är Apple TV. Det normala är handkontroll, men det går även att spela med Siri-fjärrkontrollen.
 
 ### Moduler
@@ -64,7 +65,7 @@ Spelkärnan skrivs **en gång**, i TypeScript, och delas:
   i JavaScriptCore. Swift innehåller inga spelregler; bara grafik, menyer och inmatning.
 
 ```
-src/core/     spellogik utan webbkod: typer, banläsning, regler, ångra, lösare
+src/core/     spellogik utan webbkod: typer, banläsning, regler, lösare
 src/levels/   en JSON-fil per bana + index.ts (ordningen)
 src/native/   bryggan mot tvOS: kommandon in, en ritbar bild (JSON) ut
 src/render/   ritar tillståndet på canvas (webben)
@@ -101,7 +102,7 @@ När `Module` får nya värden eller en ny sorts ruta införs: uppdatera `bridge
 Webben och tvOS har samma flöde:
 
 - **Startskärm:** Spela (eller Fortsätt och Nytt spel), Välj bana, antal spelare.
-- **Pausmeny:** Fortsätt, Välj bana, antal spelare, Till startskärmen (på tvOS även Ångra och Börja om,
+- **Pausmeny:** Fortsätt, Välj bana, antal spelare, Till startskärmen (på tvOS även Börja om,
   eftersom fjärrkontrollen saknar egna knappar för dem).
 - **Banan klar:** Nästa bana eller spela igen.
 - **Slutskärm** efter sista banan. Därefter börjar spelet om från bana 1.
@@ -137,8 +138,8 @@ Webben och tvOS har samma flöde:
 - **Sprucket golv** (`x`): rasar till en grop när en stor robot, en låda eller en cell lämnar det.
   Följer en robot direkt efter en skjuten låda håller golvet tills roboten lämnar det. En stor robot
   som står still på sprickan har 1,5 sekunder på sig, sedan rasar golvet och banan får börjas om.
-  Tiden står still i menyer. Ångra hoppar förbi lägen där en robot står på en spricka.
-- Förstörs en robot får man börja om banan. Det går inte att ångra, annars blir hindren för lätta.
+  Tiden står still i menyer.
+- Förstörs en robot spelas det upp (bränd, sprängd av lasern eller störtad), och banan börjas om.
 - Banan är klar när utgången är öppen och båda robotarna står på en utgång. En buren robot räknas inte.
 - **Lyft:** Använd plockar upp kollegan framför roboten, och nästa gång sätts den ner framför.
   Lyften når över en låg spärr, både för att plocka upp och sätta ner. Den burna roboten kan
@@ -146,9 +147,7 @@ Webben och tvOS har samma flöde:
 - **Låg spärr** (`^`): varken robotar, lådor eller celler kommer förbi. Magneten når över.
 - **Verkstadsbänk** (`&`): roboten som står på bänken och trycker Använd byter modul med den som
   ligger där. Den som bär någon sätter ner kollegan i stället för att byta.
-- Ångra och börja om är gemensamma för båda spelarna. Även en omstart kan ångras,
-  utom efter att en robot har förstörts.
-- Modulerna, även de på bänkarna, ingår i tillståndet, så ett byte kan ångras som allt annat.
+- Börja om är gemensamt för båda spelarna.
 
 ## Ny bana
 

@@ -13,7 +13,6 @@ Spela: https://erland.github.io/tvos-game-bolt-mates/
 | Gå | styrkors / spak | pilar / WASD | P1: WASD, P2: pilar | svep från roboten, eller tryck dit |
 | Använd modul | A | mellanslag | P1: E, P2: Enter | tryck på den valda roboten, eller Använd |
 | Byt robot | X, Y, L1, R1 | Tab / Q | – | tryck på den andra roboten, eller Byt robot |
-| Ångra | B | Z / backsteg | samma | Ångra |
 | Börja om | Share/View | R | samma | Börja om |
 | Meny | Menu/Options | Esc | samma | Meny |
 
@@ -58,7 +57,6 @@ Med ett betalt utvecklarkonto håller den ett år.
 | Gå | styrkors / vänster spak | klicka i kanten (upp, ner, vänster, höger) |
 | Använd modul | A | klicka i mitten |
 | Byt robot | X, Y, L1, R1 | Spela/Paus |
-| Ångra | B | håll Spela/Paus, eller i menyn |
 | Börja om | Share/View | i menyn |
 | Meny | Menu/Options | Bakåt/Meny |
 

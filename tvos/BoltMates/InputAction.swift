@@ -4,7 +4,8 @@ enum InputAction: Equatable {
     /// The "Använd" button; confirms in menus.
     case use(player: Int)
     case switchRobot
-    case undo
+    /// Leaves a menu; does nothing while playing.
+    case back
     case restart
     case menu
 }

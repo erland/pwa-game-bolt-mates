@@ -309,6 +309,18 @@ export function laserBeams(board: Board, state: State): (Pos & { horizontal: boo
   return beams;
 }
 
+/** The robots that have just been destroyed, for whoever shows it happening. */
+export function destroyed(board: Board, state: State): number[] {
+  if (!state.lost) return [];
+  const beams = state.lost === 'laser' ? laserBeams(board, state) : [];
+  const hit = (r: Robot): boolean => {
+    if (state.lost === 'fire') return kindAt(board, state, r) === 'fire';
+    if (state.lost === 'fall') return kindAt(board, state, r) === 'pit';
+    return beams.some((p) => same(r, p));
+  };
+  return [0, 1].filter((i) => hit(state.robots[i]));
+}
+
 /** Returns the same object when nothing at all happened. */
 export function apply(board: Board, state: State, robot: number, command: Command): State {
   if (state.lost) return state;
@@ -316,20 +328,6 @@ export function apply(board: Board, state: State, robot: number, command: Comman
   if (next === state || next.lost) return next;
   const burnt = laserBeams(board, next).some((p) => next.robots.some((r) => same(r, p)));
   return burnt ? { ...next, lost: 'laser' } : next;
-}
-
-/** True if anything moved. Just turning around is not worth an undo step. */
-export function hasProgressed(a: State, b: State): boolean {
-  return (
-    a.lost !== b.lost ||
-    a.robots.some((r, i) => {
-      const s = b.robots[i];
-      return !same(r, s) || r.module !== s.module || r.carried !== s.carried || r.small !== s.small;
-    }) ||
-    a.boxes.length !== b.boxes.length ||
-    a.boxes.some((p, i) => !same(p, b.boxes[i])) ||
-    a.broken.length !== b.broken.length
-  );
 }
 
 /** The exit opens once every socket holds a power cell. Levels without sockets are always open. */

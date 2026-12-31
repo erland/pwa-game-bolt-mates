@@ -46,10 +46,10 @@ final class GameCoreTests: XCTestCase {
         }
     }
 
-    func testUndo() {
+    func testRestart() {
         let core = GameCore(bundle: Bundle(for: GameScene.self))
         let start = core.load(level: 0)
-        XCTAssertTrue(core.move(robot: 0, .down).canUndo)
-        XCTAssertEqual(core.undo().robots[0].position, start.robots[0].position)
+        XCTAssertNotEqual(core.move(robot: 0, .down).robots[0].position, start.robots[0].position)
+        XCTAssertEqual(core.restart().robots[0].position, start.robots[0].position)
     }
 }

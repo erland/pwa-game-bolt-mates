@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isExitOpen, crackingRobot } from '../src/core/rules';
+import { crackingRobot, destroyed, isExitOpen } from '../src/core/rules';
 import { Session } from '../src/core/session';
 import type { LevelData, Module } from '../src/core/types';
 
@@ -22,7 +22,7 @@ describe('movement', () => {
 
     const two = new Session(level(['1$$.2']));
     two.command(0, right);
-    expect(two.moves).toBe(0);
+    expect(two.state.boxes.map((b) => b.x)).toEqual([1, 2]);
   });
 
   it('keeps a door open while something is in it', () => {
@@ -61,8 +61,6 @@ describe('power cells', () => {
     open.command(0, right);
     expect(isExitOpen(open.board, open.state)).toBe(true);
     expect(open.state.boxes[0]).toMatchObject({ x: 2, y: 0, cell: true });
-    open.undo();
-    expect(isExitOpen(open.board, open.state)).toBe(false);
   });
 
   it('is only solved once the cells are in place', () => {
@@ -105,8 +103,6 @@ describe('piston', () => {
     s.command(0, action);
     expect(s.state.boxes[0]).toMatchObject({ x: 4, y: 0 });
     expect(s.state.robots[0].x).toBe(0);
-    s.undo();
-    expect(s.state.boxes[0].x).toBe(1);
   });
 
   it('stops before a pit and needs the box right in front', () => {
@@ -150,8 +146,6 @@ describe('lift', () => {
     expect(s.state.robots[1].x).toBe(1);
     s.command(0, action);
     expect(s.state.robots[1]).toMatchObject({ x: 2, carried: false });
-    s.undo();
-    expect(s.state.robots[1].carried).toBe(true);
   });
 
   it('reaches across a low barrier that nobody can walk past', () => {
@@ -184,15 +178,12 @@ describe('lift', () => {
 describe('workbench', () => {
   const bench = { ...level(['1&.', '2..']), benches: ['lift' as const] };
 
-  it('trades modules, and the trade can be undone', () => {
+  it('trades modules', () => {
     const s = new Session(bench);
     s.command(0, right);
     s.command(0, action);
     expect(s.state.robots[0].module).toBe('lift');
     expect(s.state.benches[0].module).toBe('none');
-    s.undo();
-    expect(s.state.robots[0].module).toBe('none');
-    expect(s.state.benches[0].module).toBe('lift');
   });
 
   it('needs a module per bench', () => {
@@ -208,12 +199,10 @@ describe('fire', () => {
     s.command(0, right);
     expect(s.state.lost).toBe('fire');
     expect(s.command(1, right)).toBe(false);
-    expect(s.canUndo).toBe(false);
-    s.undo();
-    expect(s.state.lost).toBe('fire');
+    expect(destroyed(s.board, s.state)).toEqual([0]);
     s.restart();
     expect(s.state.lost).toBeNull();
-    expect(s.canUndo).toBe(false);
+    expect(destroyed(s.board, s.state)).toEqual([]);
   });
 
   it('is smothered by a crate but never takes a cell', () => {
@@ -222,14 +211,13 @@ describe('fire', () => {
     expect(s.state.boxes).toHaveLength(0);
     s.command(0, right);
     expect(s.state.lost).toBeNull();
-    s.undo();
-    s.undo();
+    s.restart();
     expect(s.state.boxes).toHaveLength(1);
 
     const cell = new Session(level(['1%!+', '2...']));
     cell.command(0, right);
     expect(cell.state.boxes).toHaveLength(1);
-    expect(cell.moves).toBe(0);
+    expect(cell.state.boxes[0].x).toBe(1);
   });
 });
 
@@ -251,6 +239,7 @@ describe('laser', () => {
     const lit = new Session(level(['>2..', '1...', '3...']));
     lit.command(0, down);
     expect(lit.state.lost).toBe('laser');
+    expect(destroyed(lit.board, lit.state).length).toBeGreaterThan(0);
   });
 
   it('is stopped by a crate but not by glass', () => {
@@ -263,7 +252,7 @@ describe('laser', () => {
 });
 
 describe('shrinking machine', () => {
-  it('lets a small robot through a vent but not push, and undoes its work', () => {
+  it('lets a small robot through a vent but not push', () => {
     const s = new Session(level(['1m:$.m', '2.....']));
     s.command(0, right);
     expect(s.state.robots[0].small).toBe(true);
@@ -271,9 +260,6 @@ describe('shrinking machine', () => {
     s.command(0, right); // too weak to push
     expect(s.state.boxes[0].x).toBe(3);
     expect(s.state.robots[0].x).toBe(2);
-    s.undo();
-    s.undo();
-    expect(s.state.robots[0].small).toBe(false);
   });
 });
 
@@ -298,9 +284,7 @@ describe('cracked floor', () => {
     s.command(0, right);
     s.command(0, left);
     expect(s.state.robots[0].x).toBe(2);
-    s.undo(); // past the step on the crack, all the way back to before it
-    expect(s.state.robots[0].x).toBe(0);
-    expect(s.state.broken).toEqual([]);
+    expect(s.state.broken).toEqual([1]);
   });
 
   it('gives way under a full-sized robot that stays on it, for good', () => {
@@ -310,7 +294,7 @@ describe('cracked floor', () => {
     expect(crackingRobot(s.board, s.state)).toEqual({ robot: 0, x: 1, y: 0 });
     s.collapse();
     expect(s.state.lost).toBe('fall');
-    expect(s.canUndo).toBe(false);
+    expect(destroyed(s.board, s.state)).toEqual([0]);
   });
 
   it('holds a small robot', () => {
@@ -331,26 +315,5 @@ describe('cracked floor', () => {
     expect(crackingRobot(s.board, s.state)?.robot).toBe(0);
     s.command(0, right);
     expect(s.state.broken).toEqual([2]);
-  });
-});
-
-describe('undo', () => {
-  it('restores moves and restarts', () => {
-    const s = new Session(level(['1..', '2..']));
-    s.command(0, right);
-    s.restart();
-    expect(s.state.robots[0].x).toBe(0);
-    s.undo();
-    expect(s.state.robots[0].x).toBe(1);
-    s.undo();
-    expect(s.state.robots[0].x).toBe(0);
-    expect(s.canUndo).toBe(false);
-  });
-
-  it('does not count turning on the spot', () => {
-    const s = new Session(level(['#1.', '2..']));
-    s.command(0, left);
-    expect(s.state.robots[0].dir).toBe('left');
-    expect(s.canUndo).toBe(false);
   });
 });

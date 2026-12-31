@@ -9,9 +9,9 @@ describe('tvOS bridge', () => {
     expect(view.robots[0]).toMatchObject({ module: 'magnet', magnetDistance: null });
   });
 
-  it('moves and undoes', () => {
+  it('moves and restarts', () => {
     const start = JSON.parse(bridge.load(0));
-    expect(JSON.parse(bridge.command(0, 'down')).canUndo).toBe(true);
-    expect(JSON.parse(bridge.undo()).robots).toEqual(start.robots);
+    expect(JSON.parse(bridge.command(0, 'down')).robots).not.toEqual(start.robots);
+    expect(JSON.parse(bridge.restart()).robots).toEqual(start.robots);
   });
 });

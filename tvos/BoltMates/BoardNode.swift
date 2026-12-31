@@ -32,7 +32,9 @@ final class BoardNode: SKNode {
         self.view = view
         side = floor(min(size.width / CGFloat(view.width), size.height / CGFloat(view.height)))
 
-        if isNewLevel {
+        // A restart after a destroyed robot begins with whole ones.
+        let revive = view.lost == nil && robotNodes.contains { $0.isDead }
+        if isNewLevel || revive {
             warn(at: nil, progress: 0)
             tileLayer.removeAllChildren()
             tileNodes = [:]
@@ -42,7 +44,7 @@ final class BoardNode: SKNode {
             robotNodes.forEach(addChild)
             boxNodes = []
         }
-        // A crate burns up in a fire, and undo brings it back.
+        // A crate burns up in a fire, and a restart brings it back.
         while boxNodes.count > view.boxes.count { boxNodes.removeLast().removeFromParent() }
         while boxNodes.count < view.boxes.count {
             let node = PieceNode()
@@ -64,18 +66,10 @@ final class BoardNode: SKNode {
             node.show(robot, active: active.contains(i))
             node.zPosition = robot.carried ? 4 : 3
             let from = node.position
-            let falls = view.lost == "fall" && view.tiles[robot.y * view.width + robot.x].kind == .pit
-            if !falls, node.hasFallen {
-                node.hasFallen = false
-                node.removeAllActions()
-                node.setScale(1)
-                node.alpha = 1
-                node.target = nil
-            }
             let duration = move(node, to: robot.position)
-            if falls, !node.hasFallen {
-                node.hasFallen = true
-                node.run(.group([.scale(to: 0.35, duration: 0.5), .fadeAlpha(to: 0.25, duration: 0.5)]))
+            if let lost = view.lost, view.destroyed.contains(i) {
+                node.die(lost, after: duration)
+                continue
             }
             if duration > 0, !robot.carried {
                 node.roll(for: duration)
@@ -131,7 +125,7 @@ final class BoardNode: SKNode {
         node.target = target
         node.removeAllActions()
         // Pistons and ice send things many tiles in a straight line, which should be seen.
-        // Undo and restart can jump far; snap instead of sliding through walls.
+        // A restart can jump far; snap instead of sliding through walls.
         let dx = abs(target.x - node.position.x)
         let dy = abs(target.y - node.position.y)
         if isNew || (min(dx, dy) >= 1 && hypot(dx, dy) > side * 1.5) {

@@ -62,7 +62,7 @@ export function createGamepadPoller(emit: Emit, onConfirm: () => boolean): () =>
       button(A, () => {
         if (!onConfirm()) emit({ type: 'action', player });
       });
-      button(B, () => emit({ type: 'undo' }));
+      button(B, () => emit({ type: 'back' }));
       for (const i of [X, Y, LB, RB]) button(i, () => emit({ type: 'switch' }));
       button(VIEW, () => emit({ type: 'restart' }));
       button(MENU, () => emit({ type: 'menu' }));

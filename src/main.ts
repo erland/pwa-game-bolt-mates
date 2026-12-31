@@ -7,7 +7,7 @@ import { createGamepadPoller } from './input/gamepad';
 import { bindKeyboard } from './input/keyboard';
 import { bindTouch } from './input/touch';
 import { LEVELS } from './levels';
-import { Renderer } from './render/renderer';
+import { DEATH_MS, Renderer } from './render/renderer';
 import { spriteUrl } from './render/sprites';
 
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
@@ -123,7 +123,6 @@ function refresh(): void {
   $('#title').textContent = `${levelIndex + 1}. ${session.board.name}`;
   $('#hint').textContent = session.board.hint;
   $('#status').replaceChildren(...session.state.robots.map(statusItem));
-  $<HTMLButtonElement>('[data-do="undo"]').disabled = !session.canUndo;
   for (const b of app.querySelectorAll<HTMLButtonElement>('[data-do="action"]')) {
     const player = Number(b.closest<HTMLElement>('[data-player]')!.dataset.player);
     b.disabled = !canUse(session.state, coop() ? player : active);
@@ -304,7 +303,7 @@ function moveFocus(step: number): void {
 function handle(input: InputAction): void {
   if (menuOpen()) {
     if (input.type === 'dir') moveFocus(input.dir === 'up' || input.dir === 'left' ? -1 : 1);
-    else if (input.type === 'menu' || input.type === 'undo') back?.();
+    else if (input.type === 'menu' || input.type === 'back') back?.();
     return;
   }
   // Solo, every device steers the active robot. With two players, each steers their own.
@@ -321,9 +320,8 @@ function handle(input: InputAction): void {
     case 'switch':
       if (!coop()) active = 1 - active;
       break;
-    case 'undo':
-      session.undo();
-      break;
+    case 'back':
+      return;
     case 'restart':
       session.restart();
       break;
@@ -337,7 +335,6 @@ function handle(input: InputAction): void {
 function afterInput(): void {
   refresh();
   if (session.solved) won();
-  else if (session.state.lost) lost();
 }
 
 bindKeyboard(handle, coop, menuOpen);
@@ -414,17 +411,28 @@ function crumble(now: number): number {
   if (crack.time < CRACK_MS) return crack.time / CRACK_MS;
   session.collapse();
   refresh();
-  // Let the fall be seen first.
-  const fallen = session;
-  setTimeout(() => {
-    if (session === fallen && session.state.lost === 'fall' && !menuOpen()) lost();
-  }, 700);
   return 0;
+}
+
+/** How long a robot has been destroyed for. */
+let deadFor = 0;
+
+/** Shows the lost screen once the robot's end has played out. */
+function mourn(dt: number): void {
+  if (!session.state.lost) {
+    deadFor = 0;
+    return;
+  }
+  if (menuOpen()) return;
+  deadFor += dt;
+  if (deadFor >= DEATH_MS) lost();
 }
 
 function frame(now: number): void {
   pollGamepads();
+  const dt = Math.min(now - lastFrame, 100);
   renderer.draw(session, coop() ? [0, 1] : [active], now, crumble(now));
+  mourn(dt);
   requestAnimationFrame(frame);
 }
 

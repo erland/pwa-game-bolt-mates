@@ -17,7 +17,7 @@ commit-meddelanden. Kod och kodkommentarer är på engelska.
 ## Struktur
 
 ```
-src/core/       all spellogik: types.ts, level.ts (banläsning), rules.ts, session.ts (ångra), solver.ts
+src/core/       all spellogik: types.ts, level.ts (banläsning), rules.ts, session.ts (ett försök på en bana), solver.ts
 src/levels/     en JSON-fil per bana + index.ts, som bestämmer ordningen
 src/native/     bridge.ts: bryggan mot tvOS (kommandon in, ritbar bild som JSON ut)
 src/render/     webbens canvas-ritning
@@ -74,7 +74,6 @@ Uppdatera alla dessa:
 
 - `src/core/types.ts`, `level.ts` och `rules.ts`
 - `src/core/solver.ts`: allt nytt tillstånd måste ingå i nyckeln, annars blir lösningarna fel
-- `hasProgressed` i `rules.ts`, så att ändringen går att ångra
 - `src/native/bridge.ts`
 - `art/` (ny bild) och `src/render/renderer.ts`
 - `tvos/BoltMates/GameView.swift` och `BoardNode.swift`

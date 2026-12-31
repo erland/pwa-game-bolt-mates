@@ -21,13 +21,12 @@ export function bindKeyboard(emit: Emit, coop: () => boolean, menuOpen: () => bo
       if (!e.repeat) repeater.press(e.code, () => emit({ type: 'dir', player, dir }));
       return;
     }
-    if (['Space', 'Enter', 'KeyE', 'Tab', 'KeyQ', 'KeyZ', 'Backspace', 'KeyR'].includes(e.code)) e.preventDefault();
-    if (e.repeat && e.code !== 'KeyZ' && e.code !== 'Backspace') return;
+    if (['Space', 'Enter', 'KeyE', 'Tab', 'KeyQ', 'KeyR'].includes(e.code)) e.preventDefault();
+    if (e.repeat) return;
 
     if (e.code === 'Space' || e.code === 'KeyE') emit({ type: 'action', player: 0 });
     else if (e.code === 'Enter') emit({ type: 'action', player: coop() ? 1 : 0 });
     else if (e.code === 'Tab' || e.code === 'KeyQ') emit({ type: 'switch' });
-    else if (e.code === 'KeyZ' || e.code === 'Backspace') emit({ type: 'undo' });
     else if (e.code === 'KeyR') emit({ type: 'restart' });
   });
 
