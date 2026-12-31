@@ -66,9 +66,9 @@ jobs:
           shoot() {
             name=$1; shift
             # Ending it first: launching straight over a running app often leaves the home screen.
-            xcrun simctl terminate "$UDID" io.github.erland.boltmates 2>/dev/null || true
+            xcrun simctl terminate "$UDID" info.isaksson.erland.BoltMates 2>/dev/null || true
             sleep 2
-            xcrun simctl launch "$UDID" io.github.erland.boltmates "$@"
+            xcrun simctl launch "$UDID" info.isaksson.erland.BoltMates "$@"
             sleep 8
             xcrun simctl io "$UDID" screenshot "screenshots/$name.png"
           }
