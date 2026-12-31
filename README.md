@@ -43,8 +43,9 @@ Du behöver en Mac med **Xcode 16 eller senare** och ett Apple-ID. Node behövs 
 1. Öppna `tvos/BoltMates.xcodeproj`. Ladda ner tvOS-plattformen om Xcode ber om det
    (**Settings → Components**).
 2. Lägg till ditt Apple-ID under **Xcode → Settings → Accounts**.
-3. Välj projektet **BoltMates** → målet **BoltMates** → **Signing & Capabilities** och välj ditt
-   **Team**. Om bundle-ID:t är upptaget, ändra det till något eget.
+3. Projektet är inställt på ett visst team (**Signing & Capabilities**) och bundle-ID:t
+   `info.isaksson.erland.BoltMates`. Bygger du med ett annat konto, välj ditt eget **Team** och ett
+   eget bundle-ID.
 4. Para ihop Apple TV:n. Mac och TV ska vara på samma nätverk. På TV:n: öppna
    **Inställningar → Fjärrkontroller och enheter → Fjärrappen och enheter** och låt skärmen vara framme.
    I Xcode: **Window → Devices and Simulators**, välj din Apple TV, **Pair**, och skriv in koden.

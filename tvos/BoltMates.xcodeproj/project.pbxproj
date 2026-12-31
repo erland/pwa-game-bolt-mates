@@ -140,10 +140,12 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				TARGETED_DEVICE_FAMILY = 3;
 				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 6R6NEH26ZQ;
 				CURRENT_PROJECT_VERSION = 1;
 				MARKETING_VERSION = 0.1;
 				GENERATE_INFOPLIST_FILE = YES;
-				PRODUCT_BUNDLE_IDENTIFIER = io.github.erland.boltmates;
+				PRODUCT_BUNDLE_IDENTIFIER = info.isaksson.erland.BoltMates;
+				ASSETCATALOG_COMPILER_APPICON_NAME = "App Icon & Top Shelf Image";
 				INFOPLIST_FILE = Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Bolt Mates";
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -159,10 +161,12 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				TARGETED_DEVICE_FAMILY = 3;
 				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 6R6NEH26ZQ;
 				CURRENT_PROJECT_VERSION = 1;
 				MARKETING_VERSION = 0.1;
 				GENERATE_INFOPLIST_FILE = YES;
-				PRODUCT_BUNDLE_IDENTIFIER = io.github.erland.boltmates;
+				PRODUCT_BUNDLE_IDENTIFIER = info.isaksson.erland.BoltMates;
+				ASSETCATALOG_COMPILER_APPICON_NAME = "App Icon & Top Shelf Image";
 				INFOPLIST_FILE = Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Bolt Mates";
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -187,10 +191,11 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				TARGETED_DEVICE_FAMILY = 3;
 				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 6R6NEH26ZQ;
 				CURRENT_PROJECT_VERSION = 1;
 				MARKETING_VERSION = 0.1;
 				GENERATE_INFOPLIST_FILE = YES;
-				PRODUCT_BUNDLE_IDENTIFIER = io.github.erland.boltmates.tests;
+				PRODUCT_BUNDLE_IDENTIFIER = info.isaksson.erland.BoltMatesTests;
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/BoltMates.app/BoltMates";
 			};
@@ -202,10 +207,11 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				TARGETED_DEVICE_FAMILY = 3;
 				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 6R6NEH26ZQ;
 				CURRENT_PROJECT_VERSION = 1;
 				MARKETING_VERSION = 0.1;
 				GENERATE_INFOPLIST_FILE = YES;
-				PRODUCT_BUNDLE_IDENTIFIER = io.github.erland.boltmates.tests;
+				PRODUCT_BUNDLE_IDENTIFIER = info.isaksson.erland.BoltMatesTests;
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/BoltMates.app/BoltMates";
 			};

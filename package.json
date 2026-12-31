@@ -9,6 +9,7 @@
     "build:core": "vite build --config vite.native.config.ts",
     "build:art": "node scripts/sprites.cjs",
     "build:sound": "python3 scripts/sounds.py",
+    "build:appicon": "node scripts/appicon.cjs",
     "preview": "vite preview",
     "test": "vitest run --testTimeout=60000"
   },
