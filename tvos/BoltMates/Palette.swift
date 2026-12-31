@@ -33,6 +33,9 @@ enum Palette {
     static let spark = UIColor(hex: 0xffc24d)
     static let warning = UIColor(hex: 0xff6a3d)
     static let passageShade = UIColor(hex: 0x1e0c04).withAlphaComponent(0.18)
+    static let soot = UIColor(hex: 0x190c08).withAlphaComponent(0.9)
+    static let smoke = UIColor(hex: 0x463c37).withAlphaComponent(0.55)
+    static let robots = [UIColor(hex: 0xff9f43), UIColor(hex: 0x4dd4c6)]
     static let cellGlow = UIColor(hex: 0xb6ff7a)
 }
 

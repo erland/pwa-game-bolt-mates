@@ -5,7 +5,8 @@ export type InputAction =
   | { type: 'dir'; player: number; dir: Dir }
   | { type: 'action'; player: number }
   | { type: 'switch' }
-  | { type: 'undo' }
+  /** Leaves a menu; does nothing while playing. */
+  | { type: 'back' }
   | { type: 'restart' }
   | { type: 'menu' };
 

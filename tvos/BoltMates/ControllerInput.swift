@@ -66,7 +66,7 @@ final class ControllerInput {
         pad.leftThumbstick.valueChangedHandler = { _, _, _ in update() }
 
         onPress(pad.buttonA) { [weak self] in self?.onAction(.use(player: player)) }
-        onPress(pad.buttonB) { [weak self] in self?.onAction(.undo) }
+        onPress(pad.buttonB) { [weak self] in self?.onAction(.back) }
         for button in [pad.buttonX, pad.buttonY, pad.leftShoulder, pad.rightShoulder] {
             onPress(button) { [weak self] in self?.onAction(.switchRobot) }
         }
@@ -77,7 +77,7 @@ final class ControllerInput {
     }
 
     /// Siri Remote: click an edge to walk, click the middle for "Använd", Play/Pause switches
-    /// robot (hold it to undo) and Back opens the menu. Merely touching the surface does nothing.
+    /// robot and Back opens the menu. Merely touching the surface does nothing.
     private func bindRemote(_ controller: GCController, player: Int) {
         guard let remote = controller.microGamepad else { return }
         remote.reportsAbsoluteDpadValues = true
@@ -115,19 +115,7 @@ final class ControllerInput {
             }
         }
 
-        var holdTimer: Timer?
-        remote.buttonX.pressedChangedHandler = { [weak self] _, _, pressed in
-            if pressed {
-                holdTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: false) { _ in
-                    holdTimer = nil
-                    self?.onAction(.undo)
-                }
-            } else if let timer = holdTimer {
-                timer.invalidate()
-                holdTimer = nil
-                self?.onAction(.switchRobot)
-            }
-        }
+        onPress(remote.buttonX) { [weak self] in self?.onAction(.switchRobot) }
         onPress(remote.buttonMenu) { [weak self] in self?.onAction(.menu) }
     }
 

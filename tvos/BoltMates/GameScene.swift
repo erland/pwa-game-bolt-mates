@@ -17,6 +17,8 @@ final class GameScene: SKScene {
     /// The robot standing on a cracked floor, and for how long it has stood there.
     private var crack: (at: Cracking?, time: TimeInterval) = (nil, 0)
     private var lastUpdate: TimeInterval = 0
+    /// How long a robot has been destroyed for.
+    private var deadFor: TimeInterval = 0
 
     // Launch arguments such as `-level 1 -players 2` override the stored values.
     private var players = UserDefaults.standard.integer(forKey: "players") == 2 ? 2 : 1
@@ -63,6 +65,7 @@ final class GameScene: SKScene {
         let elapsed = min(currentTime - lastUpdate, 0.1)
         lastUpdate = currentTime
         guard game != nil else { return }
+        mourn(elapsed)
         if game.cracking != crack.at { crack = (game.cracking, 0) }
         guard let at = game.cracking else {
             board.warn(at: nil, progress: 0)
@@ -75,11 +78,17 @@ final class GameScene: SKScene {
         }
         game = core.collapse()
         refresh()
-        // Let the fall be seen first.
-        run(.sequence([.wait(forDuration: 0.7), .run { [weak self] in
-            guard let self, self.menu == nil, self.game.lost == "fall" else { return }
-            self.showOutcome()
-        }]))
+    }
+
+    /// Shows the lost screen once the robot's end has played out.
+    private func mourn(_ elapsed: TimeInterval) {
+        guard let lost = game.lost else {
+            deadFor = 0
+            return
+        }
+        guard menu == nil else { return }
+        deadFor += elapsed
+        if deadFor >= RobotNode.deathTime { showLostMenu(lost) }
     }
 
     /// Stops held directions from repeating, for instance when the app goes to the background.
@@ -118,8 +127,8 @@ final class GameScene: SKScene {
             game = core.use(robot: robot(player))
         case .switchRobot:
             if !isCoop { active = 1 - active }
-        case .undo:
-            game = core.undo()
+        case .back:
+            return
         case .restart:
             game = core.restart()
         case .menu:
@@ -131,11 +140,7 @@ final class GameScene: SKScene {
     }
 
     private func showOutcome() {
-        if game.solved {
-            showWinMenu()
-        } else if let lost = game.lost {
-            showLostMenu(lost)
-        }
+        if game.solved { showWinMenu() }
     }
 
     private func showLostMenu(_ cause: String) {
@@ -158,7 +163,7 @@ final class GameScene: SKScene {
             menu.moveFocus(direction == .up || direction == .left ? -1 : 1)
         case .use:
             menu.choose()
-        case .menu, .undo:
+        case .menu, .back:
             menu.back?()
         case .switchRobot, .restart:
             break
@@ -213,12 +218,6 @@ final class GameScene: SKScene {
         let resume: () -> Void = { [weak self] in self?.closeMenu() }
         var items = [
             MenuNode.Item(title: "Fortsätt", choose: resume),
-            MenuNode.Item(title: "Ångra") { [weak self] in
-                guard let self else { return }
-                self.game = self.core.undo()
-                self.closeMenu()
-                self.refresh()
-            },
             MenuNode.Item(title: "Börja om") { [weak self] in
                 guard let self else { return }
                 self.game = self.core.restart()
@@ -272,8 +271,8 @@ final class GameScene: SKScene {
 
     private var controlsHelp: String {
         input.hasGamepad
-            ? "A: Använd    B: Ångra    X/Y: Byt robot    View: Börja om"
-            : "Mitten: Använd    Spela/Paus: Byt robot (håll: Ångra)    Bakåt: Meny"
+            ? "A: Använd    X/Y: Byt robot    View: Börja om"
+            : "Mitten: Använd    Spela/Paus: Byt robot    Bakåt: Meny"
     }
 
     private func open(_ node: MenuNode, isTitle: Bool = false) {

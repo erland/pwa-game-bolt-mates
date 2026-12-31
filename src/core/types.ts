@@ -60,7 +60,7 @@ export interface Bench extends Pos {
   module: Module;
 }
 
-/** Everything that can change, and therefore everything undo has to restore. */
+/** Everything that can change while playing. */
 export interface State {
   robots: [Robot, Robot];
   boxes: Box[];
@@ -68,7 +68,7 @@ export interface State {
   /** Tile indices of fires that a crate has smothered, and of cracked floors that have fallen in. */
   doused: number[];
   broken: number[];
-  /** Set when a robot has been destroyed. Only undo and restart help then. */
+  /** Set when a robot has been destroyed. Only restart helps then. */
   lost: 'fire' | 'laser' | 'fall' | null;
 }
 

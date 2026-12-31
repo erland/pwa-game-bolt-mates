@@ -371,6 +371,17 @@ var BoltMates = (function(exports) {
 		});
 		return beams;
 	}
+	/** The robots that have just been destroyed, for whoever shows it happening. */
+	function destroyed(board, state) {
+		if (!state.lost) return [];
+		const beams = state.lost === "laser" ? laserBeams(board, state) : [];
+		const hit = (r) => {
+			if (state.lost === "fire") return kindAt(board, state, r) === "fire";
+			if (state.lost === "fall") return kindAt(board, state, r) === "pit";
+			return beams.some((p) => same(r, p));
+		};
+		return [0, 1].filter((i) => hit(state.robots[i]));
+	}
 	/** Returns the same object when nothing at all happened. */
 	function apply(board, state, robot, command) {
 		if (state.lost) return state;
@@ -380,13 +391,6 @@ var BoltMates = (function(exports) {
 			...next,
 			lost: "laser"
 		} : next;
-	}
-	/** True if anything moved. Just turning around is not worth an undo step. */
-	function hasProgressed(a, b) {
-		return a.lost !== b.lost || a.robots.some((r, i) => {
-			const s = b.robots[i];
-			return !same(r, s) || r.module !== s.module || r.carried !== s.carried || r.small !== s.small;
-		}) || a.boxes.length !== b.boxes.length || a.boxes.some((p, i) => !same(p, b.boxes[i])) || a.broken.length !== b.broken.length;
 	}
 	/** The exit opens once every socket holds a power cell. Levels without sockets are always open. */
 	function isExitOpen(board, state) {
@@ -516,12 +520,11 @@ var BoltMates = (function(exports) {
 		};
 	}
 	// src/core/session.ts
-	/** One attempt at a level: current state plus the undo history shared by both players. */
+	/** One attempt at a level. There is no undo: a mistake is mended by starting over. */
 	var Session = class {
 		board;
 		state;
 		initial;
-		history = [];
 		constructor(data) {
 			const parsed = parseLevel(data);
 			this.board = parsed.board;
@@ -530,18 +533,11 @@ var BoltMates = (function(exports) {
 		get solved() {
 			return isSolved(this.board, this.state);
 		}
-		get canUndo() {
-			return this.history.length > 0 && !this.state.lost;
-		}
-		get moves() {
-			return this.history.length;
-		}
 		/** Returns true if something visibly changed. */
 		command(robot, command) {
 			if (this.solved) return false;
 			const next = apply(this.board, this.state, robot, command);
 			if (next === this.state) return false;
-			if (hasProgressed(this.state, next)) this.history.push(this.state);
 			this.state = next;
 			return true;
 		}
@@ -549,21 +545,7 @@ var BoltMates = (function(exports) {
 		collapse() {
 			this.state = collapse$1(this.board, this.state);
 		}
-		/**
-		* A destroyed robot cannot be undone: the level has to be played again. States with a robot on a
-		* cracked floor are passed over, so that undo never drops anyone into a countdown.
-		*/
-		undo() {
-			if (this.state.lost) return;
-			let previous = this.history.pop();
-			while (previous && this.history.length && crackingRobot(this.board, previous)) previous = this.history.pop();
-			this.state = previous ?? this.state;
-		}
-		/** Restarting is itself undoable, so a stray button press costs nothing. Not after a loss. */
 		restart() {
-			if (!hasProgressed(this.initial, this.state)) return;
-			if (this.state.lost) this.history = [];
-			else this.history.push(this.state);
 			this.state = this.initial;
 		}
 	};
@@ -791,10 +773,10 @@ var BoltMates = (function(exports) {
 			boxes: state.boxes,
 			beams: laserBeams(board, state),
 			lost: state.lost,
+			destroyed: destroyed(board, state),
 			cracking: crackingRobot(board, state),
 			crackTime: CRACK_MS / 1e3,
-			solved: session.solved,
-			canUndo: session.canUndo
+			solved: session.solved
 		});
 	}
 	function levels() {
@@ -817,10 +799,6 @@ var BoltMates = (function(exports) {
 		session.collapse();
 		return view();
 	}
-	function undo() {
-		session.undo();
-		return view();
-	}
 	function restart() {
 		session.restart();
 		return view();
@@ -830,6 +808,5 @@ var BoltMates = (function(exports) {
 	exports.levels = levels;
 	exports.load = load;
 	exports.restart = restart;
-	exports.undo = undo;
 	return exports;
 })({});

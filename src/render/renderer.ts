@@ -1,4 +1,4 @@
-import { crackingRobot, DELTA, isDoorOpen, isExitOpen, isPressed, kindAt, laserBeams, magnetTarget, tileAt } from '../core/rules';
+import { crackingRobot, DELTA, destroyed, isDoorOpen, isExitOpen, isPressed, kindAt, laserBeams, magnetTarget, tileAt } from '../core/rules';
 import type { Session } from '../core/session';
 import type { Pos, Robot } from '../core/types';
 import { sprite } from './sprites';
@@ -9,6 +9,9 @@ const HEADINGS = { down: 0, left: Math.PI / 2, up: Math.PI, right: -Math.PI / 2 
 
 /** Narrow enough to roll through an open door without touching its posts. */
 const ROBOT_SIZE = 0.82;
+
+/** How long it takes for a robot to be destroyed. */
+export const DEATH_MS = 1300;
 
 export class Renderer {
   private readonly ctx: CanvasRenderingContext2D;
@@ -23,8 +26,8 @@ export class Renderer {
   /** How far each door has slid open, 0 to 1, by tile. */
   private doors = new Map<string, number>();
   private frameTime = 0;
-  /** When a floor last gave way, for the fall. */
-  private fellAt = 0;
+  /** When a robot was destroyed, for the animation of it. */
+  private diedAt = 0;
   /** Puffs of dust behind robots that are rolling. */
   private dust: { x: number; y: number; born: number }[] = [];
   /** Where the board was last drawn inside the canvas, in CSS pixels. */
@@ -46,7 +49,7 @@ export class Renderer {
       this.dust = [];
       this.treads = state.robots.map(() => [0, 0]);
       this.doors.clear();
-      this.fellAt = 0;
+      this.diedAt = 0;
       this.headings = state.robots.map((r) => HEADINGS[r.dir]);
     }
     // Ice does the same to robots.
@@ -154,8 +157,9 @@ export class Renderer {
 
     const cracking = crackingRobot(board, state);
     if (cracking) this.warn(cracking.x * s, cracking.y * s, s, crumbling, now);
-    if (state.lost !== 'fall') this.fellAt = 0;
-    else this.fellAt ||= now;
+    if (!state.lost) this.diedAt = 0;
+    else this.diedAt ||= now;
+    const dead = destroyed(board, state);
 
     state.robots.forEach((robot, i) => {
       const target = magnetTarget(board, state, i);
@@ -211,18 +215,18 @@ export class Renderer {
         const turn = Math.atan2(Math.sin(HEADINGS[robot.dir] - this.headings[i]), Math.cos(HEADINGS[robot.dir] - this.headings[i]));
         this.headings[i] += Math.sign(turn) * Math.min(Math.abs(turn), dt / 110);
         const scale = ROBOT_SIZE * (robot.carried ? 0.55 : robot.small ? 0.65 : 1);
-        const falls = this.fellAt > 0 && kindAt(board, state, robot) === 'pit';
-        const fallen = falls ? Math.min((now - this.fellAt) / 500, 1) : 0;
         const shake = cracking?.robot === i ? Math.sin(now / 22) * crumbling * 0.035 : 0;
         ctx.save();
         ctx.translate((at.x + 0.5 + shake) * s, (at.y + (robot.carried ? 0.15 : 0.5)) * s);
-        ctx.scale(scale * (1 - fallen * 0.65), scale * (1 - fallen * 0.65));
-        ctx.globalAlpha = 1 - fallen * 0.75;
+        ctx.scale(scale, scale);
         // Rolling drives both treads the same way; turning drives them against each other.
         const spin = Math.abs(turn) > 0.05 ? Math.sign(turn) : 0;
         const roll = moving ? 1 : 0;
         this.treads[i] = [this.treads[i][0] + (dt / 45) * (spin || roll), this.treads[i][1] + (dt / 45) * (spin ? -spin : roll)];
-        this.robot(robot, i, this.headings[i], s, activeRobots.includes(i), now, moving);
+        // The death starts when the robot has rolled into what kills it.
+        const death = dead.includes(i) && !moving ? Math.min((now - this.diedAt) / DEATH_MS, 1) : 0;
+        if (death > 0) this.death(state.lost!, robot, i, s, death, now);
+        else this.robot(robot, i, this.headings[i], s, activeRobots.includes(i), now, moving);
         ctx.restore();
       });
   }
@@ -389,12 +393,12 @@ export class Renderer {
   }
 
   private glide(shown: Pos[], target: Pos[], dt: number, slides = false): void {
-    // Undo can bring back a box that had burnt up.
+    // A restart brings back a box that had burnt up.
     for (let i = shown.length; i < target.length; i++) shown[i] = { x: target[i].x, y: target[i].y };
     const max = dt / 125; // tiles per frame
     target.forEach((t, i) => {
       const p = shown[i];
-      // Undo and restart can jump far; snap instead of sliding through walls.
+      // A restart can jump far; snap instead of sliding through walls.
       const straight = t.x === p.x || t.y === p.y;
       if (!(slides && straight) && Math.abs(t.x - p.x) + Math.abs(t.y - p.y) > 1.5) Object.assign(p, { x: t.x, y: t.y });
       p.x += Math.max(-max, Math.min(max, t.x - p.x));
@@ -434,6 +438,73 @@ export class Renderer {
     // The number and the module stay upright.
     this.label(String(i + 1), 0, s * 0.01, s * 0.18, '#3a2418');
     if (robot.module !== 'none') this.image(`module-${robot.module}`, s * 0.1, -s * 0.46, s * 0.38);
+  }
+
+  /** The end of a robot, drawn around the origin. `t` runs from 0 to 1. */
+  private death(cause: 'fire' | 'laser' | 'fall', robot: Robot, i: number, s: number, t: number, now: number): void {
+    const ctx = this.ctx;
+    const circle = (x: number, y: number, r: number, color: string) => {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(x, y, Math.max(r, 0), 0, Math.PI * 2);
+      ctx.fill();
+    };
+    const body = (scale: number, angle: number, alpha: number) => {
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.rotate(angle);
+      ctx.scale(scale, scale);
+      this.image('tread-0', -s / 2 + s * 0.633, -s / 2, s);
+      this.image('tread-0', -s / 2, -s / 2, s);
+      this.image(`robot-${i + 1}-blink`, -s / 2, -s / 2, s);
+      ctx.restore();
+    };
+    const heading = HEADINGS[robot.dir];
+
+    if (cause === 'fall') {
+      // Spinning away into the dark, with dust around the edge of the hole.
+      body(1 - t * 0.95, heading + t * t * 9, 1 - t * t);
+      for (let n = 0; n < 8; n++) {
+        const a = n * 0.785;
+        circle(Math.cos(a) * s * (0.35 + t * 0.35), Math.sin(a) * s * (0.35 + t * 0.35), s * 0.09 * (1 - t), `rgba(245, 222, 195, ${0.6 * (1 - t)})`);
+      }
+    } else if (cause === 'fire') {
+      // Trembling, blackened and finally ash, with flames on top and smoke rising.
+      const left = 1 - Math.max(0, t - 0.45) / 0.55;
+      body(0.4 + left * 0.6, heading + Math.sin(now / 25) * 0.12 * (1 - t), left);
+      circle(0, 0, s * (0.34 - t * 0.1), `rgba(25, 12, 8, ${Math.min(t * 1.6, 0.85)})`);
+      this.image(`fire-${Math.floor(now / 60) % 12}`, -s * 0.55 * left, -s * 0.55 * left, s * 1.1 * left);
+      for (let n = 0; n < 6; n++) {
+        const age = t * 1.8 - n * 0.13;
+        if (age > 0 && age < 1) circle(Math.sin(n * 2.3) * s * 0.3 * age, -s * 0.8 * age, s * (0.08 + age * 0.16), `rgba(70, 60, 55, ${0.55 * (1 - age)})`);
+      }
+    } else {
+      // Zapped: it flashes, then bursts into its parts over a scorch mark.
+      if (t < 0.35) {
+        body(1 + t * 0.3, heading + Math.sin(now / 12) * 0.15, 1);
+        if (Math.floor(now / 60) % 2) circle(0, 0, s * 0.4, 'rgba(255, 240, 240, 0.8)');
+      } else {
+        const burst = (t - 0.35) / 0.65;
+        circle(0, 0, s * 0.32, 'rgba(30, 12, 8, 0.6)');
+        const out = s * (0.2 + burst * 0.7);
+        for (const [n, angle] of [[0, 0.3], [1, 3.5]]) {
+          ctx.save();
+          ctx.globalAlpha = 1 - burst;
+          ctx.translate(Math.cos(angle) * out, Math.sin(angle) * out);
+          ctx.rotate(burst * 7 * (n ? -1 : 1));
+          this.image('tread-0', -s * 0.18, -s / 2, s);
+          ctx.restore();
+        }
+        for (let n = 0; n < 10; n++) {
+          const a = n * 2.4;
+          const far = out * (0.6 + (n % 3) * 0.35);
+          ctx.globalAlpha = 1 - burst;
+          this.rect(Math.cos(a) * far - s * 0.04, Math.sin(a) * far - s * 0.04, s * 0.08, s * 0.08, n % 2 ? ['#ff9f43', '#4dd4c6'][i] : '#fff1d6');
+          ctx.globalAlpha = 1;
+        }
+        circle(0, 0, s * 0.45 * (1 - burst * 3), '#ffffff');
+      }
+    }
   }
 
   private rect(x: number, y: number, w: number, h: number, color: string): void {
