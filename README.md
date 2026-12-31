@@ -90,8 +90,9 @@ Vid varje push testar och bygger GitHub Actions på Linux: regler, banor, webben
 
 tvOS-appen byggs på macOS (`.github/workflows/tvos.yml`) bara när Swift-koden eller det den läser
 har ändrats (`tvos/`, `src/native/`, `src/core/types.ts`), vid release (en tagg `v*`, t.ex. `v0.2`)
-och för hand under **Actions → tvOS → Run workflow**. Skärmbilder från simulatorn sparas som
-artefakten *screenshots*. Ibland saknar GitHub lediga macOS-maskiner: jobbet avbryts då efter 15
+och för hand under **Actions → tvOS → Run workflow**. Skärmbilder från simulatorn tas bara vid
+release och när man kryssar i **Take screenshots** vid en körning för hand; de sparas som artefakten
+*screenshots*. Ibland saknar GitHub lediga macOS-maskiner: jobbet avbryts då efter 15
 minuter utan att ha startat, och går att köra om med **Re-run failed jobs**.
 
 En gång måste Pages slås på: **Settings → Pages → Source: GitHub Actions**.
