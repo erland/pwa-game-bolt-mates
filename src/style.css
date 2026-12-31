@@ -39,9 +39,9 @@ h1 { flex: 1; margin: 0; font-size: 1.05rem; text-align: center; }
 #board { grid-area: board; width: 100%; height: 100%; min-height: 0; touch-action: none; }
 #hint { grid-area: hint; margin: 0; padding: 8px 12px; text-align: center; color: #cbb3a0; }
 
-/* On-screen controls, only on touch devices */
+/* On-screen controls: touch devices only, and only if turned on in the menu */
 .pad { display: none; }
-.touch .p1.pad, .touch[data-players='2'] .p2.pad { display: grid; }
+.pads .p1.pad, .pads[data-players='2'] .p2.pad { display: grid; }
 .dpad {
   grid-template: repeat(3, var(--key)) / repeat(3, var(--key));
   gap: 4px;
@@ -61,34 +61,34 @@ h1 { flex: 1; margin: 0; font-size: 1.05rem; text-align: center; }
 .p2 button { border-color: #4dd4c6; }
 
 /* Portrait */
-#app.touch {
+#app.pads {
   grid-template: auto minmax(0, 1fr) auto auto / 1fr 1fr;
   grid-template-areas: 'header header' 'board board' 'hint hint' 'dpad buttons';
 }
-.touch .dpad.p1 { grid-area: dpad; justify-self: start; }
-.touch .buttons.p1 { grid-area: buttons; justify-self: end; }
+.pads .dpad.p1 { grid-area: dpad; justify-self: start; }
+.pads .buttons.p1 { grid-area: buttons; justify-self: end; }
 
-#app.touch[data-players='2'] {
+#app.pads[data-players='2'] {
   grid-template: auto minmax(0, 1fr) auto auto auto / 1fr 1fr;
   grid-template-areas: 'header header' 'board board' 'hint hint' 'b1 b2' 'd1 d2';
 }
 [data-players='2'] .dpad { --key: 44px; justify-self: center !important; }
 [data-players='2'] .buttons { justify-self: center !important; }
-.touch[data-players='2'] .dpad.p1 { grid-area: d1; }
-.touch[data-players='2'] .dpad.p2 { grid-area: d2; }
-.touch[data-players='2'] .buttons.p1 { grid-area: b1; }
-.touch[data-players='2'] .buttons.p2 { grid-area: b2; }
+.pads[data-players='2'] .dpad.p1 { grid-area: d1; }
+.pads[data-players='2'] .dpad.p2 { grid-area: d2; }
+.pads[data-players='2'] .buttons.p1 { grid-area: b1; }
+.pads[data-players='2'] .buttons.p2 { grid-area: b2; }
 
 /* Landscape: controls on the sides */
 @media (orientation: landscape) {
-  #app.touch {
+  #app.pads {
     grid-template: auto minmax(0, 1fr) auto / auto minmax(0, 1fr) auto;
     grid-template-areas: 'header header header' 'dpad board buttons' 'dpad hint buttons';
   }
-  .touch .dpad.p1 { align-self: center; }
-  .touch .buttons.p1 { align-self: center; }
+  .pads .dpad.p1 { align-self: center; }
+  .pads .buttons.p1 { align-self: center; }
 
-  #app.touch[data-players='2'] {
+  #app.pads[data-players='2'] {
     grid-template: auto minmax(0, 1fr) auto auto / auto minmax(0, 1fr) auto;
     grid-template-areas: 'header header header' 'b1 board b2' 'd1 board d2' 'd1 hint d2';
   }

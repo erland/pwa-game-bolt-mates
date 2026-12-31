@@ -4,14 +4,14 @@ import { Repeater } from './repeater';
 
 /**
  * On-screen pads (elements with data-dir / data-do), swiping on the board and tapping it.
- * `tap` gets the position inside the board element.
+ * `tap` and `swipe` get the position inside the board element, for a swipe where it began.
  */
 export function bindTouch(
   root: HTMLElement,
   board: HTMLElement,
   emit: Emit,
-  active: () => number,
   tap: (x: number, y: number) => void,
+  swipe: (x: number, y: number, dir: Dir) => void,
 ): void {
   const repeater = new Repeater();
 
@@ -58,12 +58,12 @@ export function bindTouch(
     starts.delete(e.pointerId);
     const dx = e.clientX - start.x;
     const dy = e.clientY - start.y;
+    const box = board.getBoundingClientRect();
     if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) {
-      const box = board.getBoundingClientRect();
       tap(e.clientX - box.left, e.clientY - box.top);
       return;
     }
     const dir: Dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up';
-    emit({ type: 'dir', player: active(), dir });
+    swipe(start.x - box.left, start.y - box.top, dir);
   });
 }
