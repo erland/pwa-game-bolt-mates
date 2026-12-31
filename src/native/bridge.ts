@@ -42,6 +42,7 @@ function view(): string {
     cracking: crackingRobot(board, state),
     crackTime: CRACK_MS / 1000,
     solved: session.solved,
+    sounds: session.sounds,
   });
 }
 

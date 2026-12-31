@@ -1,4 +1,5 @@
 import './style.css';
+import { play, setSoundEnabled, stop, unlockAudio } from './audio';
 import { apply, canUse, CRACK_MS, crackingRobot, DELTA } from './core/rules';
 import { Session } from './core/session';
 import type { Dir, Pos, Robot } from './core/types';
@@ -38,6 +39,8 @@ const store = {
 let players = store.get('players') === '2' ? 2 : 1;
 /** Swiping and tapping cover everything, so the on-screen buttons start hidden. */
 let pads = store.get('pads') === '1';
+let sound = store.get('sound') !== '0';
+setSoundEnabled(sound);
 let levelIndex = Math.min(Number(store.get('level') ?? 0) || 0, LEVELS.length - 1);
 let session = new Session(LEVELS[levelIndex]);
 let active = 0;
@@ -71,6 +74,7 @@ function driveTo(robot: number, goal: Pos): void {
     const before = session.state.robots[robot];
     if (left(before) <= 0 || apply(session.board, session.state, robot, { type: 'move', dir }).lost) return;
     session.command(robot, { type: 'move', dir });
+    session.sounds.forEach((name) => play(name));
     afterInput();
     // Stopped by something, or carried off the line by a teleport.
     const now = session.state.robots[robot];
@@ -83,6 +87,7 @@ function driveTo(robot: number, goal: Pos): void {
 
 function load(index: number): void {
   stopDriving();
+  stop();
   levelIndex = index;
   store.set('level', String(index));
   store.set('started', '1');
@@ -189,6 +194,18 @@ function playersButton(redraw: () => void): [string, () => void] {
   ];
 }
 
+function soundButton(redraw: () => void): [string, () => void] {
+  return [
+    `Ljud: ${sound ? 'på' : 'av'}`,
+    () => {
+      sound = !sound;
+      store.set('sound', sound ? '1' : '0');
+      setSoundEnabled(sound);
+      redraw();
+    },
+  ];
+}
+
 /** Only offered on touch devices. */
 function padsButtons(redraw: () => void): [string, () => void][] {
   if (!app.classList.contains('touch')) return [];
@@ -218,6 +235,7 @@ function titleScreen(): void {
       ...buttons,
       ['Välj bana', () => levelSelect(titleScreen)],
       playersButton(titleScreen),
+      soundButton(titleScreen),
       ...padsButtons(titleScreen),
     ],
   });
@@ -244,6 +262,7 @@ function menu(): void {
       ['Fortsätt', close],
       ['Välj bana', () => levelSelect(menu)],
       playersButton(menu),
+      soundButton(menu),
       ...padsButtons(menu),
       ['Till startskärmen', titleScreen],
     ],
@@ -267,6 +286,7 @@ const LOST = { fire: 'Roboten brann upp!', laser: 'Lasern träffade!', fall: 'Go
 function lost(): void {
   const again = () => {
     session.restart();
+    stop();
     close();
     refresh();
   };
@@ -313,9 +333,11 @@ function handle(input: InputAction): void {
   switch (input.type) {
     case 'dir':
       session.command(robot(input.player), { type: 'move', dir: input.dir });
+      session.sounds.forEach((name) => play(name));
       break;
     case 'action':
       session.command(robot(input.player), { type: 'action' });
+      session.sounds.forEach((name) => play(name));
       break;
     case 'switch':
       if (!coop()) active = 1 - active;
@@ -324,6 +346,7 @@ function handle(input: InputAction): void {
       return;
     case 'restart':
       session.restart();
+      stop();
       break;
     case 'menu':
       menu();
@@ -338,6 +361,7 @@ function afterInput(): void {
 }
 
 bindKeyboard(handle, coop, menuOpen);
+for (const gesture of ['pointerdown', 'touchend', 'keydown']) window.addEventListener(gesture, unlockAudio, true);
 /**
  * Tapping the other robot selects it; tapping your own uses its module; tapping anywhere else drives
  * there. With two players, the one in line with the square goes.
@@ -396,7 +420,7 @@ window.addEventListener(
 if (window.matchMedia('(pointer: coarse)').matches) app.classList.add('touch');
 
 /** The robot standing on a cracked floor, and for how long it has stood there. */
-let crack = { key: '', time: 0 };
+let crack = { key: '', time: 0, heard: false };
 let lastFrame = 0;
 
 /** Returns how close the floor is to giving way, 0 to 1. Time stands still while a menu is open. */
@@ -405,11 +429,24 @@ function crumble(now: number): number {
   lastFrame = now;
   const at = crackingRobot(session.board, session.state);
   const key = at ? `${levelIndex},${at.robot},${at.x},${at.y}` : '';
-  if (key !== crack.key) crack = { key, time: 0 };
+  if (key !== crack.key) {
+    crack = { key, time: 0, heard: false };
+    stop('spricka');
+  }
   if (!at) return 0;
-  if (!menuOpen()) crack.time += dt;
+  // The creaking waits in menus, like the countdown it belongs to.
+  if (menuOpen()) {
+    if (crack.heard) stop('spricka');
+    crack.heard = false;
+  } else {
+    if (!crack.heard) play('spricka', crack.time / 1000);
+    crack.heard = true;
+    crack.time += dt;
+  }
   if (crack.time < CRACK_MS) return crack.time / CRACK_MS;
   session.collapse();
+  stop('spricka');
+  session.sounds.forEach((name) => play(name));
   refresh();
   return 0;
 }

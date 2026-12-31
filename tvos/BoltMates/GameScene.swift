@@ -9,6 +9,7 @@ final class GameScene: SKScene {
     private let input = ControllerInput()
     private let board = BoardNode()
     private let status = StatusNode()
+    private let sounds = Sounds()
     private let titleLabel = SKLabelNode(fontNamed: Fonts.bold)
     private let hintLabel = SKLabelNode(fontNamed: Fonts.regular)
     private var menu: MenuNode?
@@ -66,17 +67,30 @@ final class GameScene: SKScene {
         lastUpdate = currentTime
         guard game != nil else { return }
         mourn(elapsed)
-        if game.cracking != crack.at { crack = (game.cracking, 0) }
+        if game.cracking != crack.at {
+            crack = (game.cracking, 0)
+            sounds.stop("spricka")
+        }
         guard let at = game.cracking else {
             board.warn(at: nil, progress: 0)
             return
         }
-        if menu == nil { crack.time += elapsed }
+        // The creaking waits in menus, like the countdown it belongs to.
+        if menu != nil {
+            sounds.stop("spricka")
+        } else {
+            if !sounds.isPlaying("spricka"), crack.time < game.crackTime - 0.1 {
+                sounds.play("spricka", from: crack.time)
+            }
+            crack.time += elapsed
+        }
         guard crack.time >= game.crackTime else {
             board.warn(at: at, progress: crack.time / game.crackTime)
             return
         }
         game = core.collapse()
+        sounds.stop("spricka")
+        sounds.play(game.sounds)
         refresh()
     }
 
@@ -97,6 +111,7 @@ final class GameScene: SKScene {
     }
 
     private func load(level: Int) {
+        sounds.stopAll()
         game = core.load(level: level)
         UserDefaults.standard.set(game.index, forKey: "level")
         UserDefaults.standard.set(true, forKey: "started")
@@ -123,13 +138,16 @@ final class GameScene: SKScene {
         switch action {
         case let .direction(player, direction):
             game = core.move(robot: robot(player), direction)
+            sounds.play(game.sounds)
         case let .use(player):
             game = core.use(robot: robot(player))
+            sounds.play(game.sounds)
         case .switchRobot:
             if !isCoop { active = 1 - active }
         case .back:
             return
         case .restart:
+            sounds.stopAll()
             game = core.restart()
         case .menu:
             showPauseMenu()
@@ -146,6 +164,7 @@ final class GameScene: SKScene {
     private func showLostMenu(_ cause: String) {
         let again: () -> Void = { [weak self] in
             guard let self else { return }
+            self.sounds.stopAll()
             self.game = self.core.restart()
             self.closeMenu()
             self.refresh()
@@ -180,6 +199,13 @@ final class GameScene: SKScene {
         }
     }
 
+    private func soundItem(redraw: @escaping () -> Void) -> MenuNode.Item {
+        MenuNode.Item(title: "Ljud: \(sounds.enabled ? "på" : "av")") { [weak self] in
+            self?.sounds.enabled.toggle()
+            redraw()
+        }
+    }
+
     private func showTitleScreen(focus: Int = 0) {
         let level = game.index
         var items: [MenuNode.Item] = []
@@ -194,6 +220,7 @@ final class GameScene: SKScene {
         })
         let playersIndex = items.count
         items.append(playersItem { [weak self] in self?.showTitleScreen(focus: playersIndex) })
+        items.append(soundItem { [weak self] in self?.showTitleScreen(focus: playersIndex + 1) })
         open(MenuNode(
             title: "Bolt Mates", items: items, focus: focus, footer: controlsHelp, size: size,
             full: true, text: "Två små robotar. En nedstängd fabrik."
@@ -220,6 +247,7 @@ final class GameScene: SKScene {
             MenuNode.Item(title: "Fortsätt", choose: resume),
             MenuNode.Item(title: "Börja om") { [weak self] in
                 guard let self else { return }
+                self.sounds.stopAll()
                 self.game = self.core.restart()
                 self.closeMenu()
                 self.refresh()
@@ -228,6 +256,7 @@ final class GameScene: SKScene {
         ]
         let playersIndex = items.count
         items.append(playersItem { [weak self] in self?.showPauseMenu(focus: playersIndex) })
+        items.append(soundItem { [weak self] in self?.showPauseMenu(focus: playersIndex + 1) })
         items.append(MenuNode.Item(title: "Till startskärmen") { [weak self] in self?.showTitleScreen() })
         open(MenuNode(title: "Paus", items: items, focus: focus, footer: controlsHelp, size: size, back: resume))
     }

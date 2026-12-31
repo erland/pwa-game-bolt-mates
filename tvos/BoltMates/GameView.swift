@@ -21,6 +21,8 @@ struct GameView: Decodable {
     /// How long the floor holds, in seconds.
     let crackTime: Double
     let solved: Bool
+    /// What the latest command sounded like: names of files in Sound/.
+    let sounds: [String]
 }
 
 struct Tile: Decodable {

@@ -26,6 +26,11 @@ Antalet spelare väljs i menyn. Med två handkontroller styr den första robot 1
 
 Raden under spelplanen visar vilken modul varje robot har, och om den är liten eller buren.
 
+## Ljud
+
+Ljudeffekterna slås av och på med **Ljud** i menyn. I webbläsaren hörs de först efter ett tryck
+eller en tangent (det räcker inte med handkontrollen), och en iPhone i ljudlöst läge är tyst.
+
 ## Apple TV
 
 Du behöver en Mac med **Xcode 16 eller senare** och ett Apple-ID. Node behövs inte för att bygga appen.

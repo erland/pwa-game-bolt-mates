@@ -519,11 +519,60 @@ var BoltMates = (function(exports) {
 			}
 		};
 	}
+	// src/core/sounds.ts
+	var DEATHS = {
+		fire: "dod-eld",
+		laser: "dod-laser",
+		fall: "dod-fall"
+	};
+	var moved = (a, b) => a.x !== b.x || a.y !== b.y;
+	/**
+	* What is heard when the game goes from one state to the next. `command` is what the robot did,
+	* or null when the floor gave way by itself. 'spricka' is a countdown and is started by whoever
+	* runs the clock.
+	*/
+	function soundsFor(board, before, after, robot = 0, command = null) {
+		if (before === after) return [];
+		const heard = /* @__PURE__ */ new Set();
+		const boxesMoved = after.boxes.length !== before.boxes.length || after.boxes.some((b, i) => moved(b, before.boxes[i]));
+		const robotsMoved = after.robots.filter((r, i) => !r.carried && moved(r, before.robots[i]));
+		if (command?.type === "move") {
+			if (robotsMoved.length) heard.add("kor");
+			if (boxesMoved) heard.add("knuff");
+		} else if (command?.type === "action") {
+			const module = before.robots[robot].module;
+			if (after.robots[robot].module !== module) heard.add("byte");
+			else if (module === "magnet") heard.add("magnet");
+			else if (module === "piston") heard.add("kolv");
+		}
+		if (after.robots.some((r, i) => r.carried !== before.robots[i].carried)) heard.add("lyft");
+		if (after.robots.some((r, i) => r.small !== before.robots[i].small)) heard.add("krymp");
+		const jumped = (from, to) => tileAt(board, to).kind === "teleport" && Math.abs(to.x - from.x) + Math.abs(to.y - from.y) > 1;
+		if (after.robots.some((r, i) => jumped(before.robots[i], r)) || after.boxes.length === before.boxes.length && after.boxes.some((b, i) => jumped(before.boxes[i], b))) heard.add("teleport");
+		board.tiles.forEach((tile, i) => {
+			if (tile.kind !== "door") return;
+			const p = {
+				x: i % board.width,
+				y: Math.floor(i / board.width)
+			};
+			if (isDoorOpen(board, before, p) !== isDoorOpen(board, after, p)) heard.add("dorr");
+		});
+		const seated = (state) => state.boxes.filter((b) => b.cell && kindAt(board, state, b) === "socket").length;
+		if (seated(after) > seated(before)) heard.add("uttag");
+		if (!isExitOpen(board, before) && isExitOpen(board, after)) heard.add("utgang");
+		if (!laserBeams(board, before).length && laserBeams(board, after).length) heard.add("laser");
+		if (after.lost) heard.add(DEATHS[after.lost]);
+		else if (after.broken.length > before.broken.length) heard.add("ras");
+		if (isSolved(board, after)) heard.add("klar");
+		return [...heard];
+	}
 	// src/core/session.ts
 	/** One attempt at a level. There is no undo: a mistake is mended by starting over. */
 	var Session = class {
 		board;
 		state;
+		/** What the latest command or collapse sounded like. */
+		sounds = [];
 		initial;
 		constructor(data) {
 			const parsed = parseLevel(data);
@@ -535,18 +584,23 @@ var BoltMates = (function(exports) {
 		}
 		/** Returns true if something visibly changed. */
 		command(robot, command) {
+			this.sounds = [];
 			if (this.solved) return false;
 			const next = apply(this.board, this.state, robot, command);
 			if (next === this.state) return false;
+			this.sounds = soundsFor(this.board, this.state, next, robot, command);
 			this.state = next;
 			return true;
 		}
 		/** A cracked floor gives way; see `crackingRobot`. */
 		collapse() {
-			this.state = collapse$1(this.board, this.state);
+			const next = collapse$1(this.board, this.state);
+			this.sounds = soundsFor(this.board, this.state, next);
+			this.state = next;
 		}
 		restart() {
 			this.state = this.initial;
+			this.sounds = [];
 		}
 	};
 	// src/levels/index.ts
@@ -776,7 +830,8 @@ var BoltMates = (function(exports) {
 			destroyed: destroyed(board, state),
 			cracking: crackingRobot(board, state),
 			crackTime: CRACK_MS / 1e3,
-			solved: session.solved
+			solved: session.solved,
+			sounds: session.sounds
 		});
 	}
 	function levels() {

@@ -25,6 +25,7 @@ src/input/      webbens tangentbord, handkontroll och touch -> gemensamma InputA
 src/main.ts     webbens menyer och sammankoppling
 art/            spelets grafik, en SVG per bild, sedd rakt uppifrån (webben och tvOS)
 tvos/BoltMates/       Swift: SpriteKit och GameController
+tvos/BoltMates/Sound/ ljudeffekter som wav (webben och tvOS)
 tvos/BoltMatesTests/  tvOS-tester och solutions.json
 tests/          Vitest: regler, banor, brygga och core.js
 ```
@@ -38,6 +39,7 @@ npm test             # regler, banor, brygga och core.js
 npm run build        # typkontroll (tsc) + webbygge
 npm run build:core   # bygger tvos/BoltMates/Resources/core.js
 npm run build:art    # ritar art/*.svg till tvos/BoltMates/Art/*.png (kräver Playwright)
+npm run build:sound  # syntetiserar ljuden till tvos/BoltMates/Sound (kräver Python och numpy)
 ```
 
 Kör `npm test` och `npm run build` före commit.
@@ -51,6 +53,8 @@ Kör `npm test` och `npm run build` före commit.
 - **PNG-filerna i `tvos/BoltMates/Art` är genererade.** Ändra SVG-filen i `art/`, kör
   `npm run build:art` och checka in även `art/rendered.json`. Ett test säger till annars.
 - Webben och tvOS ska se likadana ut: ändras ritningen på ena stället ändras den även på det andra.
+- **Ljuden i `tvos/BoltMates/Sound` är genererade** av `scripts/sounds.py`. Vilka som hörs när
+  bestäms i `src/core/sounds.ts`; 'spricka' startas av den som sköter klockan.
 - Modulknappen heter **Använd**. Ledtexter nämner aldrig knappar på en viss enhet.
 - Webbversionen ska gå att spela med enbart pekskärm.
 - tvOS ska gå att spela med handkontroll, och även med Siri-fjärrkontrollen.

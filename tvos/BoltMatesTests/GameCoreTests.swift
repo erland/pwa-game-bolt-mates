@@ -42,6 +42,9 @@ final class GameCoreTests: XCTestCase {
                 let robot = step.first!.wholeNumberValue!
                 let view = moves[step.last!].map { core.move(robot: robot, $0) } ?? core.use(robot: robot)
                 board.show(view, active: [robot], fitting: size)
+                for name in view.sounds {
+                    XCTAssertNotNil(Bundle(for: GameScene.self).url(forResource: name, withExtension: "wav"), name)
+                }
             }
         }
     }
