@@ -27,7 +27,8 @@ ska spela roll.
 
 ### Världar och banor
 
-Världar med cirka tio banor. Varje värld introducerar en modul och kombinerar den sedan med tidigare.
+Tanken är världar med cirka tio banor, där varje värld introducerar en modul och sedan kombinerar den
+med tidigare. Än finns inga världar i spelet, bara banorna nedan i en följd.
 
 | # | Bana | Idé | Status |
 |---|---|---|---|
@@ -70,9 +71,12 @@ src/levels/   en JSON-fil per bana + index.ts (ordningen)
 src/native/   bryggan mot tvOS: kommandon in, en ritbar bild (JSON) ut
 src/render/   ritar tillståndet på canvas (webben)
 src/input/    tangentbord, handkontroll, touch -> gemensamma InputAction (webben)
+src/audio.ts  spelar upp ljuden (webben)
 src/main.ts   menyer och koppling mellan delarna (webben)
+art/          grafiken, en SVG per bild (webben och tvOS)
+scripts/      bygger PNG-bilder, ikoner och ljud
 tvos/         Xcode-projektet
-tests/        regeltester, bantester och bryggans test
+tests/        tester för regler, banor, ljud, grafik, bryggan och core.js
 ```
 
 ### core.js
@@ -101,9 +105,11 @@ När `Module` får nya värden eller en ny sorts ruta införs: uppdatera `bridge
 
 Webben och tvOS har samma flöde:
 
-- **Startskärm:** Spela (eller Fortsätt och Nytt spel), Välj bana, antal spelare.
-- **Pausmeny:** Fortsätt, Välj bana, antal spelare, Till startskärmen (på tvOS även Börja om,
-  eftersom fjärrkontrollen saknar egna knappar för dem).
+- **Startskärm:** Spela (eller Fortsätt och Nytt spel), Välj bana, antal spelare, Ljud.
+- **Pausmeny:** Fortsätt, Välj bana, antal spelare, Ljud, Till startskärmen (på tvOS även Börja om,
+  eftersom fjärrkontrollen saknar egen knapp för det).
+- På pekskärm har webbens startskärm och pausmeny även **Skärmknappar**.
+- **Förstörd robot:** vad som hände, och Börja om.
 - **Banan klar:** Nästa bana eller spela igen.
 - **Slutskärm** efter sista banan. Därefter börjar spelet om från bana 1.
 
@@ -145,6 +151,7 @@ Webben och tvOS har samma flöde:
   Lyften når över en låg spärr, både för att plocka upp och sätta ner. Den burna roboten kan
   inte göra något.
 - **Låg spärr** (`^`): varken robotar, lådor eller celler kommer förbi. Magneten når över.
+- **Smal gång** (`:`): bara små robotar kommer in, inga lådor eller celler. Magneten når igenom.
 - **Verkstadsbänk** (`&`): roboten som står på bänken och trycker Använd byter modul med den som
   ligger där. Den som bär någon sätter ner kollegan i stället för att byta.
 - Börja om är gemensamt för båda spelarna.
@@ -157,7 +164,8 @@ styr hörs ändå. Ingen musik än.
 
 ## Ny bana
 
-Lägg en JSON-fil i `src/levels/`, lägg till den i `src/levels/index.ts` och kör `npm run build:core`.
+Alla steg (banfil, ordning, lösning, tester, CI och bantabellen) står i
+[AGENTS.md](../AGENTS.md#lägga-till-en-bana). Teckenförklaring för raderna i banfilen:
 
 ```
 ' ' tomt   '#' vägg   '.' golv   '~' grop   '*' utgång

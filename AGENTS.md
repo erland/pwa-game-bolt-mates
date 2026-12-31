@@ -22,12 +22,13 @@ src/levels/     en JSON-fil per bana + index.ts, som bestämmer ordningen
 src/native/     bridge.ts: bryggan mot tvOS (kommandon in, ritbar bild som JSON ut)
 src/render/     webbens canvas-ritning
 src/input/      webbens tangentbord, handkontroll och touch -> gemensamma InputAction
+src/audio.ts    webbens ljuduppspelning
 src/main.ts     webbens menyer och sammankoppling
 art/            spelets grafik, en SVG per bild, sedd rakt uppifrån (webben och tvOS)
 tvos/BoltMates/       Swift: SpriteKit och GameController
 tvos/BoltMates/Sound/ ljudeffekter som wav (webben och tvOS)
 tvos/BoltMatesTests/  tvOS-tester och solutions.json
-tests/          Vitest: regler, banor, brygga och core.js
+tests/          Vitest: regler, banor, ljud, grafik, brygga och core.js
 ```
 
 ## Kommandon
@@ -35,7 +36,7 @@ tests/          Vitest: regler, banor, brygga och core.js
 ```sh
 npm ci
 npm run dev          # webbversionen lokalt
-npm test             # regler, banor, brygga och core.js
+npm test             # regler, banor, ljud, grafik, brygga och core.js
 npm run build        # typkontroll (tsc) + webbygge
 npm run build:core   # bygger tvos/BoltMates/Resources/core.js
 npm run build:art    # ritar art/*.svg till tvos/BoltMates/Art/*.png (kräver Playwright)
