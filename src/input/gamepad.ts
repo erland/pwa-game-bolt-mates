@@ -18,13 +18,16 @@ const DPAD: [number, Dir][] = [
   [15, 'right'],
 ];
 
+export const connectedGamepads = (): Gamepad[] =>
+  [...(navigator.getGamepads?.() ?? [])].filter((p): p is Gamepad => p !== null);
+
 /** Call the returned function every frame. The first pad is player 1, the second player 2. */
 export function createGamepadPoller(emit: Emit, onConfirm: () => boolean): () => void {
   const repeater = new Repeater();
   const down = new Set<string>();
 
   return () => {
-    const pads = [...(navigator.getGamepads?.() ?? [])].filter((p): p is Gamepad => p !== null);
+    const pads = connectedGamepads();
     if (pads.length === 0 && down.size > 0) {
       down.clear();
       repeater.releaseAll();

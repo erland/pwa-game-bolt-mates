@@ -13,6 +13,8 @@ final class GameScene: SKScene {
     private let titleLabel = SKLabelNode(fontNamed: Fonts.bold)
     private let hintLabel = SKLabelNode(fontNamed: Fonts.regular)
     private var menu: MenuNode?
+    /// Draws the open menu again when controllers come and go, if its content depends on them.
+    private var redrawMenu: (() -> Void)?
     private var game: GameView!
     private var active = 0
     /// The robot standing on a cracked floor, and for how long it has stood there.
@@ -22,8 +24,9 @@ final class GameScene: SKScene {
     private var deadFor: TimeInterval = 0
 
     // Launch arguments such as `-level 1 -players 2` override the stored values.
-    private var players = UserDefaults.standard.integer(forKey: "players") == 2 ? 2 : 1
-    private var isCoop: Bool { players == 2 }
+    private var wantsTwo = UserDefaults.standard.integer(forKey: "players") == 2
+    /// The choice only takes effect while there are controllers enough for it.
+    private var isCoop: Bool { wantsTwo && input.canPlayTwo }
 
     override func didMove(to view: SKView) {
         backgroundColor = Palette.background
@@ -57,7 +60,10 @@ final class GameScene: SKScene {
         }
 
         input.onAction = { [weak self] in self?.handle($0) }
-        input.onChange = { [weak self] in self?.refresh() }
+        input.onChange = { [weak self] in
+            self?.refresh()
+            self?.redrawMenu?()
+        }
         input.start()
     }
 
@@ -190,10 +196,10 @@ final class GameScene: SKScene {
     }
 
     private func playersItem(redraw: @escaping () -> Void) -> MenuNode.Item {
-        MenuNode.Item(title: "Spelare: \(players)") { [weak self] in
+        MenuNode.Item(title: "Spelare: \(wantsTwo ? 2 : 1)") { [weak self] in
             guard let self else { return }
-            self.players = self.isCoop ? 1 : 2
-            UserDefaults.standard.set(self.players, forKey: "players")
+            self.wantsTwo.toggle()
+            UserDefaults.standard.set(self.wantsTwo ? 2 : 1, forKey: "players")
             self.refresh()
             redraw()
         }
@@ -218,13 +224,17 @@ final class GameScene: SKScene {
         items.append(MenuNode.Item(title: "Välj bana") { [weak self] in
             self?.showLevelSelect(fromTitle: true)
         })
-        let playersIndex = items.count
-        items.append(playersItem { [weak self] in self?.showTitleScreen(focus: playersIndex) })
-        items.append(soundItem { [weak self] in self?.showTitleScreen(focus: playersIndex + 1) })
+        if input.canPlayTwo {
+            let playersIndex = items.count
+            items.append(playersItem { [weak self] in self?.showTitleScreen(focus: playersIndex) })
+        }
+        let soundIndex = items.count
+        items.append(soundItem { [weak self] in self?.showTitleScreen(focus: soundIndex) })
         open(MenuNode(
             title: "Bolt Mates", items: items, focus: focus, footer: controlsHelp, size: size,
             full: true, text: "Två små robotar. En nedstängd fabrik."
         ), isTitle: true)
+        redrawMenu = { [weak self] in self?.showTitleScreen(focus: self?.menu?.focus ?? 0) }
     }
 
     private func showLevelSelect(fromTitle: Bool) {
@@ -254,11 +264,15 @@ final class GameScene: SKScene {
             },
             MenuNode.Item(title: "Välj bana") { [weak self] in self?.showLevelSelect(fromTitle: false) },
         ]
-        let playersIndex = items.count
-        items.append(playersItem { [weak self] in self?.showPauseMenu(focus: playersIndex) })
-        items.append(soundItem { [weak self] in self?.showPauseMenu(focus: playersIndex + 1) })
+        if input.canPlayTwo {
+            let playersIndex = items.count
+            items.append(playersItem { [weak self] in self?.showPauseMenu(focus: playersIndex) })
+        }
+        let soundIndex = items.count
+        items.append(soundItem { [weak self] in self?.showPauseMenu(focus: soundIndex) })
         items.append(MenuNode.Item(title: "Till startskärmen") { [weak self] in self?.showTitleScreen() })
         open(MenuNode(title: "Paus", items: items, focus: focus, footer: controlsHelp, size: size, back: resume))
+        redrawMenu = { [weak self] in self?.showPauseMenu(focus: self?.menu?.focus ?? 0) }
     }
 
     private func showWinMenu() {
@@ -317,5 +331,6 @@ final class GameScene: SKScene {
         onTitleScreen(false)
         menu?.removeFromParent()
         menu = nil
+        redrawMenu = nil
     }
 }

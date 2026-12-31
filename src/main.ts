@@ -4,7 +4,7 @@ import { apply, canUse, CRACK_MS, crackingRobot, DELTA } from './core/rules';
 import { Session } from './core/session';
 import type { Dir, Pos, Robot } from './core/types';
 import type { InputAction } from './input/actions';
-import { createGamepadPoller } from './input/gamepad';
+import { connectedGamepads, createGamepadPoller } from './input/gamepad';
 import { bindKeyboard } from './input/keyboard';
 import { bindTouch } from './input/touch';
 import { LEVELS } from './levels';
@@ -36,7 +36,8 @@ const store = {
   },
 };
 
-let players = store.get('players') === '2' ? 2 : 1;
+/** The stored choice. It only takes effect while there are gamepads enough for it. */
+let wantsTwo = store.get('players') === '2';
 /** Swiping and tapping cover everything, so the on-screen buttons start hidden. */
 let pads = store.get('pads') === '1';
 let sound = store.get('sound') !== '0';
@@ -45,7 +46,8 @@ let levelIndex = Math.min(Number(store.get('level') ?? 0) || 0, LEVELS.length - 
 let session = new Session(LEVELS[levelIndex]);
 let active = 0;
 
-const coop = () => players === 2;
+const canPlayTwo = () => connectedGamepads().length >= 2;
+const coop = () => wantsTwo && canPlayTwo();
 const menuOpen = () => !overlay.hidden;
 
 /** The next step of each robot that is on its way to a tapped square. */
@@ -123,15 +125,12 @@ function statusItem(robot: Robot, i: number): HTMLLIElement {
 }
 
 function refresh(): void {
-  app.dataset.players = String(players);
-  app.classList.toggle('pads', pads && app.classList.contains('touch'));
+  // The on-screen buttons are for one player: two players have a gamepad each.
+  app.classList.toggle('pads', pads && !coop() && app.classList.contains('touch'));
   $('#title').textContent = `${levelIndex + 1}. ${session.board.name}`;
   $('#hint').textContent = session.board.hint;
   $('#status').replaceChildren(...session.state.robots.map(statusItem));
-  for (const b of app.querySelectorAll<HTMLButtonElement>('[data-do="action"]')) {
-    const player = Number(b.closest<HTMLElement>('[data-player]')!.dataset.player);
-    b.disabled = !canUse(session.state, coop() ? player : active);
-  }
+  $<HTMLButtonElement>('[data-do="action"]').disabled = !canUse(session.state, active);
 }
 
 /** What "back" (Esc, Menu or B) does on the open screen; nothing on the title and win screens. */
@@ -146,10 +145,15 @@ interface Screen {
   text?: string;
   /** Explain tapping the robots, on touch devices. */
   help?: boolean;
+  /** Draws the screen again when gamepads come or go. */
+  redraw?: () => void;
 }
+
+let redrawScreen: (() => void) | undefined;
 
 function open(screen: Screen): void {
   back = screen.back;
+  redrawScreen = screen.redraw;
   overlay.innerHTML = '';
   overlay.classList.toggle('full', !!screen.full);
   const panel = document.createElement('div');
@@ -180,18 +184,19 @@ function open(screen: Screen): void {
 
 function close(): void {
   overlay.hidden = true;
+  redrawScreen = undefined;
 }
 
-function playersButton(redraw: () => void): [string, () => void] {
-  return [
-    `Spelare: ${players}`,
-    () => {
-      players = players === 1 ? 2 : 1;
-      store.set('players', String(players));
-      refresh();
-      redraw();
-    },
-  ];
+/** Only offered when there are gamepads for two. */
+function playersButtons(redraw: () => void): [string, () => void][] {
+  if (!canPlayTwo()) return [];
+  const toggle = () => {
+    wantsTwo = !wantsTwo;
+    store.set('players', wantsTwo ? '2' : '1');
+    refresh();
+    redraw();
+  };
+  return [[`Spelare: ${wantsTwo ? 2 : 1}`, toggle]];
 }
 
 function soundButton(redraw: () => void): [string, () => void] {
@@ -231,10 +236,11 @@ function titleScreen(): void {
     text: 'Två små robotar. En nedstängd fabrik.',
     full: true,
     help: true,
+    redraw: titleScreen,
     buttons: [
       ...buttons,
       ['Välj bana', () => levelSelect(titleScreen)],
-      playersButton(titleScreen),
+      ...playersButtons(titleScreen),
       soundButton(titleScreen),
       ...padsButtons(titleScreen),
     ],
@@ -258,10 +264,11 @@ function menu(): void {
     title: 'Paus',
     back: close,
     help: true,
+    redraw: menu,
     buttons: [
       ['Fortsätt', close],
       ['Välj bana', () => levelSelect(menu)],
-      playersButton(menu),
+      ...playersButtons(menu),
       soundButton(menu),
       ...padsButtons(menu),
       ['Till startskärmen', titleScreen],
@@ -360,7 +367,13 @@ function afterInput(): void {
   if (session.solved) won();
 }
 
-bindKeyboard(handle, coop, menuOpen);
+bindKeyboard(handle, menuOpen);
+for (const change of ['gamepadconnected', 'gamepaddisconnected']) {
+  window.addEventListener(change, () => {
+    refresh();
+    redrawScreen?.();
+  });
+}
 for (const gesture of ['pointerdown', 'touchend', 'keydown']) window.addEventListener(gesture, unlockAudio, true);
 /**
  * Tapping the other robot selects it; tapping your own uses its module; tapping anywhere else drives
