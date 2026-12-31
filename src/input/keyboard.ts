@@ -5,8 +5,8 @@ import { Repeater } from './repeater';
 const ARROWS: Record<string, Dir> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
 const WASD: Record<string, Dir> = { KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right' };
 
-/** Solo: WASD or arrows. Two players: WASD + E for robot 1, arrows + Enter for robot 2. */
-export function bindKeyboard(emit: Emit, coop: () => boolean, menuOpen: () => boolean): void {
+/** The keyboard is one player's: two players take two gamepads. */
+export function bindKeyboard(emit: Emit, menuOpen: () => boolean): void {
   const repeater = new Repeater();
 
   window.addEventListener('keydown', (e) => {
@@ -17,15 +17,13 @@ export function bindKeyboard(emit: Emit, coop: () => boolean, menuOpen: () => bo
     const dir = ARROWS[e.code] ?? WASD[e.code];
     if (dir) {
       e.preventDefault();
-      const player = coop() && ARROWS[e.code] ? 1 : 0;
-      if (!e.repeat) repeater.press(e.code, () => emit({ type: 'dir', player, dir }));
+      if (!e.repeat) repeater.press(e.code, () => emit({ type: 'dir', player: 0, dir }));
       return;
     }
     if (['Space', 'Enter', 'KeyE', 'Tab', 'KeyQ', 'KeyR'].includes(e.code)) e.preventDefault();
     if (e.repeat) return;
 
-    if (e.code === 'Space' || e.code === 'KeyE') emit({ type: 'action', player: 0 });
-    else if (e.code === 'Enter') emit({ type: 'action', player: coop() ? 1 : 0 });
+    if (['Space', 'Enter', 'KeyE'].includes(e.code)) emit({ type: 'action', player: 0 });
     else if (e.code === 'Tab' || e.code === 'KeyQ') emit({ type: 'switch' });
     else if (e.code === 'KeyR') emit({ type: 'restart' });
   });

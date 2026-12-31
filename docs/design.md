@@ -6,6 +6,8 @@ Rutnätsbaserat samarbetspussel, Sokoban-inspirerat, med enkel grafik. Två små
 en nedstängd fabrik: få kraftcellerna på plats och ta er båda till utgången.
 
 - 1–2 spelare. Ensam växlar man robot med en knapp.
+- Två spelare kräver varsitt styrdon: två handkontroller, eller på Apple TV en handkontroll och
+  fjärrkontrollen. Annars erbjuds inte valet. Man delar varken tangentbord eller pekskärm.
 - Ingen ångra: ett misstag rättas genom att börja om banan. Ångra fanns först, men gjorde spelet för
   enkelt och mer komplicerat.
 - Målplattform är Apple TV. Det normala är handkontroll, men det går även att spela med Siri-fjärrkontrollen.
@@ -105,7 +107,7 @@ När `Module` får nya värden eller en ny sorts ruta införs: uppdatera `bridge
 
 Webben och tvOS har samma flöde:
 
-- **Startskärm:** Spela (eller Fortsätt och Nytt spel), Välj bana, antal spelare, Ljud.
+- **Startskärm:** Spela (eller Fortsätt och Nytt spel), Välj bana, antal spelare (när det går att välja), Ljud.
 - **Pausmeny:** Fortsätt, Välj bana, antal spelare, Ljud, Till startskärmen (på tvOS även Börja om,
   eftersom fjärrkontrollen saknar egen knapp för det).
 - På pekskärm har webbens startskärm och pausmeny även **Skärmknappar**.

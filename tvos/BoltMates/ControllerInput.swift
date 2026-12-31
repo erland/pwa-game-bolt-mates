@@ -14,6 +14,8 @@ final class ControllerInput {
     private var observers: [NSObjectProtocol] = []
 
     private(set) var hasGamepad = false
+    /// Two players need a controller each; the Siri Remote counts as one.
+    private(set) var canPlayTwo = false
 
     func start() {
         let center = NotificationCenter.default
@@ -40,6 +42,7 @@ final class ControllerInput {
         let gamepads = controllers.filter { $0.extendedGamepad != nil }
         let remotes = controllers.filter { $0.extendedGamepad == nil && $0.microGamepad != nil }
         hasGamepad = !gamepads.isEmpty
+        canPlayTwo = gamepads.count + remotes.count >= 2
 
         for (number, controller) in gamepads.prefix(2).enumerated() {
             controller.playerIndex = number == 0 ? .index1 : .index2

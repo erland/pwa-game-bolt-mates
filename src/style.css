@@ -61,7 +61,7 @@ h1 { flex: 1; margin: 0; font-size: 1.05rem; text-align: center; }
 
 /* On-screen controls: touch devices only, and only if turned on in the menu */
 .pad { display: none; }
-.pads .p1.pad, .pads[data-players='2'] .p2.pad { display: grid; }
+.pads .pad { display: grid; }
 .dpad {
   grid-template: repeat(3, var(--key)) / repeat(3, var(--key));
   gap: 4px;
@@ -75,29 +75,13 @@ h1 { flex: 1; margin: 0; font-size: 1.05rem; text-align: center; }
 .dpad button { padding: 0; }
 .buttons { gap: 8px; padding: 8px; align-content: center; justify-content: end; }
 .round { width: 84px; min-height: 64px; border-radius: 32px; }
-[data-players='2'] .solo { display: none; }
-.p1 button { border-color: #ff9f43; }
-[data-players='1'] .p1 button { border-color: #7a5a48; }
-.p2 button { border-color: #4dd4c6; }
-
 /* Portrait */
 #app.pads {
   grid-template: auto minmax(0, 1fr) auto auto / 1fr 1fr;
   grid-template-areas: 'header header' 'board board' 'foot foot' 'dpad buttons';
 }
-.pads .dpad.p1 { grid-area: dpad; justify-self: start; }
-.pads .buttons.p1 { grid-area: buttons; justify-self: end; }
-
-#app.pads[data-players='2'] {
-  grid-template: auto minmax(0, 1fr) auto auto auto / 1fr 1fr;
-  grid-template-areas: 'header header' 'board board' 'foot foot' 'b1 b2' 'd1 d2';
-}
-[data-players='2'] .dpad { --key: 44px; justify-self: center !important; }
-[data-players='2'] .buttons { justify-self: center !important; }
-.pads[data-players='2'] .dpad.p1 { grid-area: d1; }
-.pads[data-players='2'] .dpad.p2 { grid-area: d2; }
-.pads[data-players='2'] .buttons.p1 { grid-area: b1; }
-.pads[data-players='2'] .buttons.p2 { grid-area: b2; }
+.pads .dpad { grid-area: dpad; justify-self: start; }
+.pads .buttons { grid-area: buttons; justify-self: end; }
 
 /* Landscape: controls on the sides */
 @media (orientation: landscape) {
@@ -105,14 +89,8 @@ h1 { flex: 1; margin: 0; font-size: 1.05rem; text-align: center; }
     grid-template: auto minmax(0, 1fr) auto / auto minmax(0, 1fr) auto;
     grid-template-areas: 'header header header' 'dpad board buttons' 'dpad foot buttons';
   }
-  .pads .dpad.p1 { align-self: center; }
-  .pads .buttons.p1 { align-self: center; }
-
-  #app.pads[data-players='2'] {
-    grid-template: auto minmax(0, 1fr) auto auto / auto minmax(0, 1fr) auto;
-    grid-template-areas: 'header header header' 'b1 board b2' 'd1 board d2' 'd1 foot d2';
-  }
-  [data-players='2'] .dpad { --key: 46px; }
+  .pads .dpad { align-self: center; }
+  .pads .buttons { align-self: center; }
 }
 
 #overlay {
