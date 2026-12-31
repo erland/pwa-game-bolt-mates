@@ -25,6 +25,8 @@ kör den som står i samma rad eller kolumn.
 Styrkors och knappar på skärmen är dolda, men kan slås på i menyn (**Skärmknappar**).
 Antalet spelare väljs i menyn. Med två handkontroller styr den första robot 1 och den andra robot 2.
 
+Raden under spelplanen visar vilken modul varje robot har, och om den är liten eller buren.
+
 ## Apple TV
 
 Du behöver en Mac med **Xcode 16 eller senare** och ett Apple-ID. Node behövs inte för att bygga appen.
