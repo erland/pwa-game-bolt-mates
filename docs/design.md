@@ -45,6 +45,7 @@ med tidigare. Än finns inga världar i spelet, bara banorna nedan i en följd.
 | 9 | Krymparen | liten genom den smala gången, stor igen för att knuffa | klar |
 | 10 | Teleporten | skicka cellen till kollegan på andra sidan | klar |
 | 11 | Sprickorna | liten först över sprickan, sedan cellen | klar |
+| 12 | Blinkljuset | tajma förbi lasern och öppna för varandra | klar |
 
 ### Ledtexter
 
@@ -56,7 +57,7 @@ Kraftcellerna är egna föremål, skilda från lådorna. De ska in i särskilda 
 utgång får ström först när alla uttag har en cell. Lådorna är verktyg (till exempel för att
 hålla ner knappar), cellerna är målet. Bana 3 är den första med en cell.
 
-Bana 6–11 använder inga moduler utan varsitt hinder i fabriken.
+Bana 6–12 använder inga moduler utan varsitt hinder i fabriken.
 
 ## Teknik
 
@@ -144,6 +145,9 @@ Webben och tvOS har samma flöde:
 - **Laser** (`>` `<` `v` `n`): lyser medan rätt robot står på sin platta (`3` för robot 1, `4` för
   robot 2). Plattan öppnar samtidigt dörr D. Väggar, stängda dörrar, lådor och celler stoppar
   ljuset, men inte glaslådor (`G`). En robot i strålen förstörs.
+- **Blinkande laser** (`}` `{` `W` `M`): släckt i 2 sekunder, tänd i 2, om och om igen, och börjar
+  släckt. En tunn linje visar var den lyser, och flimrar strax innan den tänds. Den som står i strålen
+  när den tänds förstörs. Annars stoppas ljuset som för andra lasrar. Tiden står still i menyer.
 - **Krympmaskin** (`m`): varje gång en robot går dit byter den storlek. En liten robot kommer genom
   smala gångar (`:`) och bräcker inte sprucket golv, men kan inte knuffa eller använda sin modul.
 - **Teleport** (`o`, två stycken): den som går eller knuffas in kommer ut ur den andra, om den är ledig.
@@ -183,6 +187,7 @@ Alla steg (banfil, ordning, lösning, tester, CI och bantabellen) står i
 '!' eld   '-' is   'x' sprucket golv   'G' glaslåda
 'm' krympmaskin   ':' smal gång   'o' teleport (två stycken)
 '>' '<' 'v' 'n' laser åt det hållet   '3' '4' platta för robot 1 eller 2
+'}' '{' 'W' 'M' blinkande laser åt höger, vänster, ner eller upp
 ```
 
 `npm test` visar att banan går att lösa. `solve(board, state, allow)` kan förbjuda vissa drag

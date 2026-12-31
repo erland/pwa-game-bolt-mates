@@ -5,6 +5,7 @@ final class BoardNode: SKNode {
     private let tileLayer = SKNode()
     private let beamLayer = SKNode()
     private let laserLayer = SKNode()
+    private let comingLayer = SKNode()
     private var tileNodes: [Int: (key: String, node: SKNode)] = [:]
     private var doorNodes: [Int: DoorNode] = [:]
     private var robotNodes: [RobotNode] = []
@@ -21,6 +22,8 @@ final class BoardNode: SKNode {
         addChild(beamLayer)
         laserLayer.zPosition = 1.2
         addChild(laserLayer)
+        comingLayer.zPosition = 1.1
+        addChild(comingLayer)
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -76,6 +79,13 @@ final class BoardNode: SKNode {
                 puff(at: from)
             }
         }
+    }
+
+    /// A faint line shows where a blinking laser will shine, flickering just before it does.
+    /// `progress` is how close it is to lighting up, once that should be shown.
+    func warnLasers(_ progress: Double) {
+        let flicker = progress > 0 && Int(progress * 8) % 2 == 0
+        comingLayer.alpha = flicker ? 0.75 : 0.25
     }
 
     /// The cracks widen and the edge glows while a floor is about to give way.
@@ -225,7 +235,7 @@ final class BoardNode: SKNode {
         case .sensor:
             add(Art.sprite("sensor-\((tile.robot ?? 0) + 1)", size: s), to: node, z: 0.1)
         case .emitter:
-            let emitter = Art.sprite("emitter", size: s)
+            let emitter = Art.sprite(tile.blinking == true ? "emitter-blink" : "emitter", size: s)
             if let delta = tile.dir?.delta { emitter.zRotation = atan2(CGFloat(-delta.y), CGFloat(delta.x)) }
             add(emitter, to: node, z: 0.1)
         case .exit:
@@ -374,6 +384,14 @@ final class BoardNode: SKNode {
 
     /// A red beam with a hot core.
     private func drawLasers(_ view: GameView) {
+        comingLayer.removeAllChildren()
+        for beam in view.coming {
+            let size = beam.horizontal ? CGSize(width: side, height: side * 0.09) : CGSize(width: side * 0.09, height: side)
+            let node = SKSpriteNode(color: Palette.laser, size: size)
+            node.position = point(GridPoint(x: beam.x, y: beam.y))
+            comingLayer.addChild(node)
+        }
+        warnLasers(0)
         laserLayer.removeAllChildren()
         for beam in view.beams {
             for (width, color, z) in [(0.16, Palette.laser, 0.0), (0.05, Palette.laserCore, 0.1)] {

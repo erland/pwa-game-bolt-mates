@@ -33,7 +33,8 @@ export type Tile =
   | { kind: 'vent' }
   | { kind: 'shrinker' }
   | { kind: 'teleport' }
-  | { kind: 'emitter'; dir: Dir }
+  /** A blinking laser goes on and off by itself; the others are lit from a plate. */
+  | { kind: 'emitter'; dir: Dir; blinking: boolean }
   | { kind: 'sensor'; robot: number }
   | { kind: 'button'; id: string }
   | { kind: 'door'; id: string };
@@ -68,6 +69,8 @@ export interface State {
   /** Tile indices of fires that a crate has smothered, and of cracked floors that have fallen in. */
   doused: number[];
   broken: number[];
+  /** Whether the blinking lasers are on right now. */
+  lit: boolean;
   /** Set when a robot has been destroyed. Only restart helps then. */
   lost: 'fire' | 'laser' | 'fall' | null;
 }
@@ -82,4 +85,5 @@ export interface LevelData {
   rows: string[];
 }
 
-export type Command = { type: 'move'; dir: Dir } | { type: 'action' };
+/** 'wait' is the blinking lasers switching on or off, which is all that happens by waiting. */
+export type Command = { type: 'move'; dir: Dir } | { type: 'action' } | { type: 'wait' };

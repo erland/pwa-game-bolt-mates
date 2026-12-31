@@ -4,7 +4,7 @@
  *
  * Built to tvos/BoltMates/Resources/core.js with `npm run build:core`.
  */
-import { CRACK_MS, crackingRobot, destroyed, isDoorOpen, isExitOpen, isPressed, kindAt, laserBeams, magnetTarget, tileAt } from '../core/rules';
+import { BLINK_WARN_MS, blinkTime, comingBeams, CRACK_MS, crackingRobot, destroyed, isDoorOpen, isExitOpen, isPressed, kindAt, laserBeams, magnetTarget, tileAt } from '../core/rules';
 import { Session } from '../core/session';
 import type { Dir } from '../core/types';
 import { LEVELS } from '../levels';
@@ -26,7 +26,7 @@ function view(): string {
       if (tile.kind === 'door') return { ...tile, active: isDoorOpen(board, state, p) };
       if (tile.kind === 'bench') return { kind: tile.kind, module: state.benches.find((b) => b.x === p.x && b.y === p.y)?.module };
       if (tile.kind === 'exit') return { kind: tile.kind, active: isExitOpen(board, state) };
-      if (tile.kind === 'emitter') return { kind: tile.kind, dir: tile.dir };
+      if (tile.kind === 'emitter') return { kind: tile.kind, dir: tile.dir, blinking: tile.blinking };
       if (tile.kind === 'sensor') return { kind: tile.kind, robot: tile.robot };
       // A smothered fire is floor and a broken floor is a pit.
       return { kind: kindAt(board, state, p) };
@@ -37,6 +37,10 @@ function view(): string {
     }),
     boxes: state.boxes,
     beams: laserBeams(board, state),
+    coming: comingBeams(board, state),
+    lit: state.lit,
+    blinkTime: blinkTime(board, state) / 1000,
+    blinkWarn: BLINK_WARN_MS / 1000,
     lost: state.lost,
     destroyed: destroyed(board, state),
     cracking: crackingRobot(board, state),
@@ -58,6 +62,12 @@ export function load(level: number): string {
 
 export function command(robot: number, input: Dir | 'action'): string {
   session.command(robot, input === 'action' ? { type: 'action' } : { type: 'move', dir: input });
+  return view();
+}
+
+/** Called when the blinking lasers have been off, or on, for long enough. */
+export function blink(): string {
+  session.command(0, { type: 'wait' });
   return view();
 }
 

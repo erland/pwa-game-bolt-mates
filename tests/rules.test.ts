@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { crackingRobot, destroyed, isExitOpen } from '../src/core/rules';
+import { BLINK_OFF_MS, BLINK_ON_MS, blinkTime, comingBeams, crackingRobot, destroyed, isExitOpen, laserBeams } from '../src/core/rules';
 import { Session } from '../src/core/session';
 import type { LevelData, Module } from '../src/core/types';
 
@@ -315,5 +315,44 @@ describe('cracked floor', () => {
     expect(crackingRobot(s.board, s.state)?.robot).toBe(0);
     s.command(0, right);
     expect(s.state.broken).toEqual([2]);
+  });
+});
+
+describe('blinking lasers', () => {
+  const wait = { type: 'wait' } as const;
+  const blinking = () => new Session(level(['#W#', '1.2']));
+
+  it('are off at first and then switch on and off while waiting', () => {
+    const s = blinking();
+    expect(laserBeams(s.board, s.state)).toHaveLength(0);
+    expect(comingBeams(s.board, s.state)).toHaveLength(1);
+    expect(blinkTime(s.board, s.state)).toBe(BLINK_OFF_MS);
+    s.command(0, wait);
+    expect(laserBeams(s.board, s.state)).toHaveLength(1);
+    expect(s.sounds).toContain('laser');
+    expect(blinkTime(s.board, s.state)).toBe(BLINK_ON_MS);
+  });
+
+  it('destroy a robot that rolls into the light or stands there when it comes', () => {
+    const into = blinking();
+    into.command(0, wait);
+    into.command(0, right);
+    expect(into.state.lost).toBe('laser');
+
+    const under = blinking();
+    under.command(0, right);
+    expect(under.state.lost).toBeNull();
+    under.command(0, wait);
+    expect(under.state.lost).toBe('laser');
+    expect(destroyed(under.board, under.state)).toEqual([0]);
+  });
+
+  it('start over unlit, and nothing happens by waiting without them', () => {
+    const s = blinking();
+    s.command(0, wait);
+    s.restart();
+    expect(s.state.lit).toBe(false);
+    const still = new Session(level(['1.2']));
+    expect(still.command(0, wait)).toBe(false);
   });
 });

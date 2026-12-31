@@ -12,6 +12,13 @@ struct GameView: Decodable {
     let boxes: [Box]
     /// Tiles that laser light reaches right now.
     let beams: [Beam]
+    /// Where the blinking lasers that are off now will shine.
+    let coming: [Beam]
+    let lit: Bool
+    /// How long the blinking lasers stay as they are, in seconds, or 0 on a level without any.
+    let blinkTime: Double
+    /// How long before lighting up they should warn.
+    let blinkWarn: Double
     /// "fire", "laser" or "fall" when a robot has been destroyed.
     let lost: String?
     /// The robots that have just been destroyed.
@@ -35,6 +42,8 @@ struct Tile: Decodable {
     let module: String?
     /// Which way a laser points.
     let dir: Direction?
+    /// A laser that goes on and off by itself.
+    let blinking: Bool?
     /// The robot that a laser plate reacts to.
     let robot: Int?
 

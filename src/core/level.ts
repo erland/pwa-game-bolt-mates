@@ -10,6 +10,7 @@ import type { Bench, Board, Box, LevelData, Pos, State, Tile } from './types';
  *   '!' fire   '-' ice   'x' cracked floor   'G' glass crate
  *   'm' shrinking machine   ':' vent   'o' teleport (a pair)
  *   '>' '<' 'v' 'n' laser pointing that way   '3' '4' plate that lights the lasers for robot 1 or 2
+ *   '}' '{' 'W' 'M' blinking laser pointing right, left, down or up
  *   'a'-'d' button         'A'-'D' door opened by the button with the same letter
  */
 export function parseLevel(data: LevelData): { board: Board; state: State } {
@@ -45,10 +46,14 @@ export function parseLevel(data: LevelData): { board: Board; state: State } {
       else if (c === 'm') tile = { kind: 'shrinker' };
       else if (c === ':') tile = { kind: 'vent' };
       else if (c === 'o') tile = { kind: 'teleport' };
-      else if (c === '>') tile = { kind: 'emitter', dir: 'right' };
-      else if (c === '<') tile = { kind: 'emitter', dir: 'left' };
-      else if (c === 'v') tile = { kind: 'emitter', dir: 'down' };
-      else if (c === 'n') tile = { kind: 'emitter', dir: 'up' };
+      else if (c === '>') tile = { kind: 'emitter', dir: 'right', blinking: false };
+      else if (c === '<') tile = { kind: 'emitter', dir: 'left', blinking: false };
+      else if (c === 'v') tile = { kind: 'emitter', dir: 'down', blinking: false };
+      else if (c === 'n') tile = { kind: 'emitter', dir: 'up', blinking: false };
+      else if (c === '}') tile = { kind: 'emitter', dir: 'right', blinking: true };
+      else if (c === '{') tile = { kind: 'emitter', dir: 'left', blinking: true };
+      else if (c === 'W') tile = { kind: 'emitter', dir: 'down', blinking: true };
+      else if (c === 'M') tile = { kind: 'emitter', dir: 'up', blinking: true };
       else if (c === '3' || c === '4') tile = { kind: 'sensor', robot: c === '3' ? 0 : 1 };
       else if (c !== '.') throw new Error(`${data.id}: unknown tile '${c}'`);
       tiles.push(tile);
@@ -78,6 +83,7 @@ export function parseLevel(data: LevelData): { board: Board; state: State } {
       benches,
       doused: [],
       broken: [],
+      lit: false,
       lost: null,
     },
   };

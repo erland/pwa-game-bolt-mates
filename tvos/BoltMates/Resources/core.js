@@ -343,15 +343,11 @@ var BoltMates = (function(exports) {
 			case "none": return state;
 		}
 	}
-	/** The tiles that laser light reaches right now. */
-	function laserBeams(board, state) {
-		if (!state.robots.some((r, i) => {
-			const t = tileAt(board, r);
-			return t.kind === "sensor" && t.robot === i;
-		})) return [];
+	/** The light from every emitter that `on` picks out. */
+	function trace(board, state, on) {
 		const beams = [];
 		board.tiles.forEach((tile, i) => {
-			if (tile.kind !== "emitter") return;
+			if (tile.kind !== "emitter" || !on(tile.blinking)) return;
 			let p = step({
 				x: i % board.width,
 				y: Math.floor(i / board.width)
@@ -371,6 +367,36 @@ var BoltMates = (function(exports) {
 		});
 		return beams;
 	}
+	/** The tiles that laser light reaches right now. */
+	function laserBeams(board, state) {
+		const plate = state.robots.some((r, i) => {
+			const t = tileAt(board, r);
+			return t.kind === "sensor" && t.robot === i;
+		});
+		return trace(board, state, (blinking) => blinking ? state.lit : plate);
+	}
+	/** Where the blinking lasers that are off now will shine, so that it can be shown in advance. */
+	function comingBeams(board, state) {
+		return state.lit ? [] : trace(board, state, (blinking) => blinking);
+	}
+	/** How long a blinking laser is off and on, and how long it warns before it lights up. */
+	var BLINK_OFF_MS = 2e3;
+	var BLINK_ON_MS = 2e3;
+	/**
+	* How long the blinking lasers stay as they are, or 0 on a level without any. As with cracked
+	* floors, the core has no clock: whoever shows the game sends 'wait' when the time is up.
+	*/
+	function blinkTime(board, state) {
+		if (!board.tiles.some((t) => t.kind === "emitter" && t.blinking)) return 0;
+		return state.lit ? BLINK_ON_MS : BLINK_OFF_MS;
+	}
+	/** A robot that laser light falls on is destroyed. */
+	function burn(board, state) {
+		return laserBeams(board, state).some((p) => state.robots.some((r) => same(r, p))) ? {
+			...state,
+			lost: "laser"
+		} : state;
+	}
 	/** The robots that have just been destroyed, for whoever shows it happening. */
 	function destroyed(board, state) {
 		if (!state.lost) return [];
@@ -385,12 +411,12 @@ var BoltMates = (function(exports) {
 	/** Returns the same object when nothing at all happened. */
 	function apply(board, state, robot, command) {
 		if (state.lost) return state;
+		if (command.type === "wait") return blinkTime(board, state) ? burn(board, {
+			...state,
+			lit: !state.lit
+		}) : state;
 		const next = command.type === "move" ? move(board, state, robot, command.dir) : use(board, state, robot);
-		if (next === state || next.lost) return next;
-		return laserBeams(board, next).some((p) => next.robots.some((r) => same(r, p))) ? {
-			...next,
-			lost: "laser"
-		} : next;
+		return next === state || next.lost ? next : burn(board, next);
 	}
 	/** The exit opens once every socket holds a power cell. Levels without sockets are always open. */
 	function isExitOpen(board, state) {
@@ -410,6 +436,7 @@ var BoltMates = (function(exports) {
 	*   '!' fire   '-' ice   'x' cracked floor   'G' glass crate
 	*   'm' shrinking machine   ':' vent   'o' teleport (a pair)
 	*   '>' '<' 'v' 'n' laser pointing that way   '3' '4' plate that lights the lasers for robot 1 or 2
+	*   '}' '{' 'W' 'M' blinking laser pointing right, left, down or up
 	*   'a'-'d' button         'A'-'D' door opened by the button with the same letter
 	*/
 	function parseLevel(data) {
@@ -462,19 +489,43 @@ var BoltMates = (function(exports) {
 			else if (c === "o") tile = { kind: "teleport" };
 			else if (c === ">") tile = {
 				kind: "emitter",
-				dir: "right"
+				dir: "right",
+				blinking: false
 			};
 			else if (c === "<") tile = {
 				kind: "emitter",
-				dir: "left"
+				dir: "left",
+				blinking: false
 			};
 			else if (c === "v") tile = {
 				kind: "emitter",
-				dir: "down"
+				dir: "down",
+				blinking: false
 			};
 			else if (c === "n") tile = {
 				kind: "emitter",
-				dir: "up"
+				dir: "up",
+				blinking: false
+			};
+			else if (c === "}") tile = {
+				kind: "emitter",
+				dir: "right",
+				blinking: true
+			};
+			else if (c === "{") tile = {
+				kind: "emitter",
+				dir: "left",
+				blinking: true
+			};
+			else if (c === "W") tile = {
+				kind: "emitter",
+				dir: "down",
+				blinking: true
+			};
+			else if (c === "M") tile = {
+				kind: "emitter",
+				dir: "up",
+				blinking: true
 			};
 			else if (c === "3" || c === "4") tile = {
 				kind: "sensor",
@@ -515,6 +566,7 @@ var BoltMates = (function(exports) {
 				benches,
 				doused: [],
 				broken: [],
+				lit: false,
 				lost: null
 			}
 		};
@@ -767,6 +819,19 @@ var BoltMates = (function(exports) {
 				"#2.m.#...*#",
 				"###########"
 			]
+		},
+		{
+			id: "12",
+			name: "Blinkljuset",
+			hint: "Lasern går i takt. Rulla förbi medan den är släckt. Den flimrar till innan den tänds.",
+			modules: ["none", "none"],
+			rows: [
+				"###W#####W###",
+				"#1....A.b..*#",
+				"###.#####.###",
+				"#2...a..B..*#",
+				"#############"
+			]
 		}
 	];
 	// src/native/bridge.ts
@@ -809,7 +874,8 @@ var BoltMates = (function(exports) {
 				};
 				if (tile.kind === "emitter") return {
 					kind: tile.kind,
-					dir: tile.dir
+					dir: tile.dir,
+					blinking: tile.blinking
 				};
 				if (tile.kind === "sensor") return {
 					kind: tile.kind,
@@ -826,6 +892,10 @@ var BoltMates = (function(exports) {
 			}),
 			boxes: state.boxes,
 			beams: laserBeams(board, state),
+			coming: comingBeams(board, state),
+			lit: state.lit,
+			blinkTime: blinkTime(board, state) / 1e3,
+			blinkWarn: .7,
 			lost: state.lost,
 			destroyed: destroyed(board, state),
 			cracking: crackingRobot(board, state),
@@ -849,6 +919,11 @@ var BoltMates = (function(exports) {
 		});
 		return view();
 	}
+	/** Called when the blinking lasers have been off, or on, for long enough. */
+	function blink() {
+		session.command(0, { type: "wait" });
+		return view();
+	}
 	/** Called when a robot has stood on a cracked floor for too long. */
 	function collapse() {
 		session.collapse();
@@ -858,6 +933,7 @@ var BoltMates = (function(exports) {
 		session.restart();
 		return view();
 	}
+	exports.blink = blink;
 	exports.collapse = collapse;
 	exports.command = command;
 	exports.levels = levels;

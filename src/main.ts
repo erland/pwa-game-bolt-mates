@@ -1,6 +1,6 @@
 import './style.css';
 import { play, setSoundEnabled, stop, unlockAudio } from './audio';
-import { apply, canUse, CRACK_MS, crackingRobot, DELTA } from './core/rules';
+import { apply, BLINK_WARN_MS, blinkTime, canUse, CRACK_MS, crackingRobot, DELTA } from './core/rules';
 import { Session } from './core/session';
 import type { Dir, Pos, Robot } from './core/types';
 import type { InputAction } from './input/actions';
@@ -48,6 +48,14 @@ let active = 0;
 
 const canPlayTwo = () => connectedGamepads().length >= 2;
 const coop = () => wantsTwo && canPlayTwo();
+/** How long the blinking lasers have been as they are. */
+let blinked = 0;
+
+function restart(): void {
+  session.restart();
+  blinked = 0;
+  stop();
+}
 const menuOpen = () => !overlay.hidden;
 
 /** The next step of each robot that is on its way to a tapped square. */
@@ -94,6 +102,7 @@ function load(index: number): void {
   store.set('level', String(index));
   store.set('started', '1');
   session = new Session(LEVELS[index]);
+  blinked = 0;
   active = 0;
   close();
   refresh();
@@ -292,8 +301,7 @@ const LOST = { fire: 'Roboten brann upp!', laser: 'Lasern träffade!', fall: 'Go
 
 function lost(): void {
   const again = () => {
-    session.restart();
-    stop();
+    restart();
     close();
     refresh();
   };
@@ -352,8 +360,7 @@ function handle(input: InputAction): void {
     case 'back':
       return;
     case 'restart':
-      session.restart();
-      stop();
+      restart();
       break;
     case 'menu':
       menu();
@@ -464,6 +471,24 @@ function crumble(now: number): number {
   return 0;
 }
 
+/**
+ * Runs the blinking lasers, which wait in menus. Returns how close they are to lighting up, 0 to 1,
+ * once it is time to warn about it.
+ */
+function pulse(dt: number): number {
+  const time = blinkTime(session.board, session.state);
+  if (!time || menuOpen() || session.state.lost || session.solved) return 0;
+  blinked += dt;
+  if (blinked >= time) {
+    blinked = 0;
+    session.command(0, { type: 'wait' });
+    session.sounds.forEach((name) => play(name));
+    refresh();
+  }
+  const left = blinkTime(session.board, session.state) - blinked;
+  return session.state.lit ? 0 : Math.max(0, 1 - left / BLINK_WARN_MS);
+}
+
 /** How long a robot has been destroyed for. */
 let deadFor = 0;
 
@@ -481,7 +506,8 @@ function mourn(dt: number): void {
 function frame(now: number): void {
   pollGamepads();
   const dt = Math.min(now - lastFrame, 100);
-  renderer.draw(session, coop() ? [0, 1] : [active], now, crumble(now));
+  const warning = pulse(dt);
+  renderer.draw(session, coop() ? [0, 1] : [active], now, crumble(now), warning);
   mourn(dt);
   requestAnimationFrame(frame);
 }

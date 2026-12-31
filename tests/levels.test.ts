@@ -5,7 +5,7 @@ import { solve, type Step } from '../src/core/solver';
 import type { State } from '../src/core/types';
 import { LEVELS } from '../src/levels';
 
-const [hello, tug, post, stopper, workshop, fire, ice, laser, shrink, teleport, cracks] = LEVELS.map(parseLevel);
+const [hello, tug, post, stopper, workshop, fire, ice, laser, shrink, teleport, cracks, blinking] = LEVELS.map(parseLevel);
 
 describe('every level', () => {
   it.each(LEVELS)('$name is solvable', (data) => {
@@ -110,5 +110,17 @@ describe.each([
 ])('%s', (_, level, allow) => {
   it('cannot be solved otherwise', () => {
     expect(solve(level.board, level.state, allow)).toBeNull();
+  });
+});
+
+describe('Blinkljuset', () => {
+  const { board, state } = blinking;
+
+  it('cannot be passed while the lasers are lit', () => {
+    expect(solve(board, { ...state, lit: true }, (_, __, s) => s.command.type !== 'wait')).toBeNull();
+  });
+
+  it.each(['a', 'b'])('needs someone on button %s', (id) => {
+    expect(solve(board, state, (_, next) => !isPressed(board, next, id))).toBeNull();
   });
 });
