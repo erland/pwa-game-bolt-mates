@@ -30,6 +30,9 @@ enum Palette {
     static let laser = UIColor(hex: 0xff3b3b)
     static let laserCore = UIColor(hex: 0xffe3e3)
     static let fireGlow = UIColor(hex: 0xff8c28)
+    static let spark = UIColor(hex: 0xffc24d)
+    static let warning = UIColor(hex: 0xff6a3d)
+    static let passageShade = UIColor(hex: 0x1e0c04).withAlphaComponent(0.18)
     static let cellGlow = UIColor(hex: 0xb6ff7a)
 }
 

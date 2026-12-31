@@ -28,6 +28,7 @@ final class GameCore {
     func load(level: Int) -> GameView { call("load", level) }
     func move(robot: Int, _ direction: Direction) -> GameView { call("command", robot, direction.rawValue) }
     func use(robot: Int) -> GameView { call("command", robot, "action") }
+    func collapse() -> GameView { call("collapse") }
     func undo() -> GameView { call("undo") }
     func restart() -> GameView { call("restart") }
 

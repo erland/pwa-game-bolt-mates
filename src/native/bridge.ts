@@ -4,7 +4,7 @@
  *
  * Built to tvos/BoltMates/Resources/core.js with `npm run build:core`.
  */
-import { isDoorOpen, isExitOpen, isPressed, kindAt, laserBeams, magnetTarget, tileAt } from '../core/rules';
+import { CRACK_MS, crackingRobot, isDoorOpen, isExitOpen, isPressed, kindAt, laserBeams, magnetTarget, tileAt } from '../core/rules';
 import { Session } from '../core/session';
 import type { Dir } from '../core/types';
 import { LEVELS } from '../levels';
@@ -38,6 +38,8 @@ function view(): string {
     boxes: state.boxes,
     beams: laserBeams(board, state),
     lost: state.lost,
+    cracking: crackingRobot(board, state),
+    crackTime: CRACK_MS / 1000,
     solved: session.solved,
     canUndo: session.canUndo,
   });
@@ -55,6 +57,12 @@ export function load(level: number): string {
 
 export function command(robot: number, input: Dir | 'action'): string {
   session.command(robot, input === 'action' ? { type: 'action' } : { type: 'move', dir: input });
+  return view();
+}
+
+/** Called when a robot has stood on a cracked floor for too long. */
+export function collapse(): string {
+  session.collapse();
   return view();
 }
 

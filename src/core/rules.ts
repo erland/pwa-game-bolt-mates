@@ -92,6 +92,27 @@ function leave(board: Board, state: State, p: Pos, small = false): State {
   return { ...state, broken: [...state.broken, indexOf(board, p)].sort((a, b) => a - b) };
 }
 
+/** How long a cracked floor holds a full-sized robot that stands still on it. */
+export const CRACK_MS = 1500;
+
+/**
+ * The robot that a cracked floor is about to give way under, if any. The core has no clock: whoever
+ * shows the game calls `collapse` if the robot is still there after `CRACK_MS`.
+ */
+export function crackingRobot(board: Board, state: State): (Pos & { robot: number }) | null {
+  if (state.lost) return null;
+  const i = state.robots.findIndex((r) => !r.small && !r.carried && kindAt(board, state, r) === 'crack');
+  return i < 0 ? null : { robot: i, x: state.robots[i].x, y: state.robots[i].y };
+}
+
+/** The floor gives way under the robot that stayed too long. */
+export function collapse(board: Board, state: State): State {
+  const at = crackingRobot(board, state);
+  if (!at) return state;
+  const broken = [...state.broken, indexOf(board, at)].sort((a, b) => a - b);
+  return { ...state, broken, lost: 'fall' };
+}
+
 /** The other end of a teleport, if there is room there. */
 function teleportFrom(board: Board, state: State, p: Pos): Pos | null {
   if (kindAt(board, state, p) !== 'teleport') return null;
@@ -116,15 +137,17 @@ function land(board: Board, state: State, i: number): { state: State; stopped: b
 
 /**
  * Send a box that has room in front of it one tile, and on for as long as it is on ice, or until
- * something is in the way if a piston punched it.
+ * something is in the way if a piston punched it. A `followed` box has a robot coming right behind it,
+ * so a cracked floor where it started does not get the chance to fall in between them.
  */
-function sendBox(board: Board, state: State, i: number, dir: Dir, punched: boolean): State {
+function sendBox(board: Board, state: State, i: number, dir: Dir, punched: boolean, followed = false): State {
   let next = state;
-  for (;;) {
+  for (let first = true; ; first = false) {
     const from = next.boxes[i];
     const to = step(from, dir);
     if (!freeForBox(board, next, to, from)) return next;
-    const landed = land(board, withBox(leave(board, next, from), i, to), i);
+    const behind = first && followed ? next : leave(board, next, from);
+    const landed = land(board, withBox(behind, i, to), i);
     next = landed.state;
     // Checked tile by tile: a box leaving a button can close a door further ahead.
     if (landed.stopped || !(punched || kindAt(board, next, to) === 'ice')) return next;
@@ -159,7 +182,7 @@ function move(board: Board, state: State, i: number, dir: Dir): State {
   let next = turned;
   if (box >= 0) {
     if (robot.small || !freeForBox(board, state, step(target, dir), state.boxes[box])) return turned;
-    next = sendBox(board, next, box, dir, false);
+    next = sendBox(board, next, box, dir, false, true);
   }
   next = walk(board, next, i, dir);
   const rider = next.robots[1 - i];

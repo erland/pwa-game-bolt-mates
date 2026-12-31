@@ -13,6 +13,9 @@ final class GameScene: SKScene {
     private var menu: MenuNode?
     private var game: GameView!
     private var active = 0
+    /// The robot standing on a cracked floor, and for how long it has stood there.
+    private var crack: (at: Cracking?, time: TimeInterval) = (nil, 0)
+    private var lastUpdate: TimeInterval = 0
 
     // Launch arguments such as `-level 1 -players 2` override the stored values.
     private var players = UserDefaults.standard.integer(forKey: "players") == 2 ? 2 : 1
@@ -49,6 +52,30 @@ final class GameScene: SKScene {
         input.onAction = { [weak self] in self?.handle($0) }
         input.onChange = { [weak self] in self?.refresh() }
         input.start()
+    }
+
+    /// The core has no clock, so the countdown of a cracked floor runs here. It waits in menus.
+    override func update(_ currentTime: TimeInterval) {
+        let elapsed = min(currentTime - lastUpdate, 0.1)
+        lastUpdate = currentTime
+        guard game != nil else { return }
+        if game.cracking != crack.at { crack = (game.cracking, 0) }
+        guard let at = game.cracking else {
+            board.warn(at: nil, progress: 0)
+            return
+        }
+        if menu == nil { crack.time += elapsed }
+        guard crack.time >= game.crackTime else {
+            board.warn(at: at, progress: crack.time / game.crackTime)
+            return
+        }
+        game = core.collapse()
+        refresh()
+        // Let the fall be seen first.
+        run(.sequence([.wait(forDuration: 0.7), .run { [weak self] in
+            guard let self, self.menu == nil, self.game.lost == "fall" else { return }
+            self.showOutcome()
+        }]))
     }
 
     /// Stops held directions from repeating, for instance when the app goes to the background.
@@ -102,11 +129,11 @@ final class GameScene: SKScene {
         if game.solved {
             showWinMenu()
         } else if let lost = game.lost {
-            showLostMenu(byFire: lost == "fire")
+            showLostMenu(lost)
         }
     }
 
-    private func showLostMenu(byFire: Bool) {
+    private func showLostMenu(_ cause: String) {
         let again: () -> Void = { [weak self] in
             guard let self else { return }
             self.game = self.core.restart()
@@ -114,7 +141,7 @@ final class GameScene: SKScene {
             self.refresh()
         }
         open(MenuNode(
-            title: byFire ? "Roboten brann upp!" : "Lasern träffade!",
+            title: cause == "fire" ? "Roboten brann upp!" : cause == "laser" ? "Lasern träffade!" : "Golvet gav vika!",
             items: [MenuNode.Item(title: "Börja om", choose: again)],
             footer: "", size: size, back: again
         ))

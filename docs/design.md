@@ -38,7 +38,7 @@ Världar med cirka tio banor. Varje värld introducerar en modul och kombinerar 
 | 6 | Brandvakten | en låda kväver elden | klar |
 | 7 | Halkan | kollegan stoppar cellen på isen | klar |
 | 8 | Laserljuset | skydda kollegan innan plattan trampas ner | klar |
-| 9 | Krymparen | liten genom ventilen, stor igen för att knuffa | klar |
+| 9 | Krymparen | liten genom den smala gången, stor igen för att knuffa | klar |
 | 10 | Teleporten | skicka cellen till kollegan på andra sidan | klar |
 | 11 | Sprickorna | liten först över sprickan, sedan cellen | klar |
 
@@ -132,9 +132,12 @@ Webben och tvOS har samma flöde:
   robot 2). Plattan öppnar samtidigt dörr D. Väggar, stängda dörrar, lådor och celler stoppar
   ljuset, men inte glaslådor (`G`). En robot i strålen förstörs.
 - **Krympmaskin** (`m`): varje gång en robot går dit byter den storlek. En liten robot kommer genom
-  ventiler (`:`) och bräcker inte sprucket golv, men kan inte knuffa eller använda sin modul.
+  smala gångar (`:`) och bräcker inte sprucket golv, men kan inte knuffa eller använda sin modul.
 - **Teleport** (`o`, två stycken): den som går eller knuffas in kommer ut ur den andra, om den är ledig.
 - **Sprucket golv** (`x`): rasar till en grop när en stor robot, en låda eller en cell lämnar det.
+  Följer en robot direkt efter en skjuten låda håller golvet tills roboten lämnar det. En stor robot
+  som står still på sprickan har 1,5 sekunder på sig, sedan rasar golvet och banan får börjas om.
+  Tiden står still i menyer. Ångra hoppar förbi lägen där en robot står på en spricka.
 - Förstörs en robot får man börja om banan. Det går inte att ångra, annars blir hindren för lätta.
 - Banan är klar när utgången är öppen och båda robotarna står på en utgång. En buren robot räknas inte.
 - **Lyft:** Använd plockar upp kollegan framför roboten, och nästa gång sätts den ner framför.
@@ -159,7 +162,7 @@ Lägg en JSON-fil i `src/levels/`, lägg till den i `src/levels/index.ts` och k�
 '=' rör (bara lådor och celler)
 '^' låg spärr   '&' verkstadsbänk (modulen anges i "benches", i läsordning)
 '!' eld   '-' is   'x' sprucket golv   'G' glaslåda
-'m' krympmaskin   ':' ventil   'o' teleport (två stycken)
+'m' krympmaskin   ':' smal gång   'o' teleport (två stycken)
 '>' '<' 'v' 'n' laser åt det hållet   '3' '4' platta för robot 1 eller 2
 ```
 

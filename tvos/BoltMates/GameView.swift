@@ -12,8 +12,12 @@ struct GameView: Decodable {
     let boxes: [Box]
     /// Tiles that laser light reaches right now.
     let beams: [Beam]
-    /// "fire" or "laser" when a robot has been destroyed.
+    /// "fire", "laser" or "fall" when a robot has been destroyed.
     let lost: String?
+    /// The robot that a cracked floor is about to give way under.
+    let cracking: Cracking?
+    /// How long the floor holds, in seconds.
+    let crackTime: Double
     let solved: Bool
     let canUndo: Bool
 }
@@ -38,6 +42,12 @@ struct Tile: Decodable {
 }
 
 struct GridPoint: Decodable, Equatable {
+    let x: Int
+    let y: Int
+}
+
+struct Cracking: Decodable, Equatable {
+    let robot: Int
     let x: Int
     let y: Int
 }

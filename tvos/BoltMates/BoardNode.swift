@@ -12,6 +12,7 @@ final class BoardNode: SKNode {
     private var shownLevel = -1
     private var side: CGFloat = 0
     private var view: GameView?
+    private var warning: SKNode?
 
     override init() {
         super.init()
@@ -32,6 +33,7 @@ final class BoardNode: SKNode {
         side = floor(min(size.width / CGFloat(view.width), size.height / CGFloat(view.height)))
 
         if isNewLevel {
+            warn(at: nil, progress: 0)
             tileLayer.removeAllChildren()
             tileNodes = [:]
             doorNodes = [:]
@@ -62,12 +64,53 @@ final class BoardNode: SKNode {
             node.show(robot, active: active.contains(i))
             node.zPosition = robot.carried ? 4 : 3
             let from = node.position
+            let falls = view.lost == "fall" && view.tiles[robot.y * view.width + robot.x].kind == .pit
+            if !falls, node.hasFallen {
+                node.hasFallen = false
+                node.removeAllActions()
+                node.setScale(1)
+                node.alpha = 1
+                node.target = nil
+            }
             let duration = move(node, to: robot.position)
+            if falls, !node.hasFallen {
+                node.hasFallen = true
+                node.run(.group([.scale(to: 0.35, duration: 0.5), .fadeAlpha(to: 0.25, duration: 0.5)]))
+            }
             if duration > 0, !robot.carried {
                 node.roll(for: duration)
                 puff(at: from)
             }
         }
+    }
+
+    /// The cracks widen and the edge glows while a floor is about to give way.
+    func warn(at cracking: Cracking?, progress: Double) {
+        robotNodes.indices.forEach { robotNodes[$0].shake(cracking?.robot == $0 ? progress * Double(side) : 0) }
+        guard let cracking else {
+            warning?.removeFromParent()
+            warning = nil
+            return
+        }
+        if warning == nil {
+            let node = SKNode()
+            node.zPosition = 1.5
+            let cracks = Art.sprite("crack-wide", size: side)
+            cracks.name = "cracks"
+            node.addChild(cracks)
+            let edge = SKShapeNode(rectOf: CGSize(width: side * 0.92, height: side * 0.92))
+            edge.name = "edge"
+            edge.strokeColor = Palette.warning
+            edge.lineWidth = side * 0.08
+            node.addChild(edge)
+            addChild(node)
+            warning = node
+        }
+        warning?.position = point(GridPoint(x: cracking.x, y: cracking.y))
+        let cracks = warning?.childNode(withName: "cracks")
+        cracks?.alpha = CGFloat(min(1, 0.25 + progress))
+        cracks?.position.x = CGFloat(sin(progress * 90) * progress) * side * 0.03
+        warning?.childNode(withName: "edge")?.alpha = CGFloat(progress * (0.6 + 0.4 * sin(progress * 32)))
     }
 
     /// Centre of a grid square. The grid counts y downwards, SpriteKit upwards.
@@ -171,19 +214,13 @@ final class BoardNode: SKNode {
         case .void, .wall, .pit, .floor:
             break
         case .fire:
-            let fire = Art.sprite("fire-0", size: s)
-            fire.run(.sequence([
-                .wait(forDuration: Double((x + y) % 3) * 0.04),
-                .repeatForever(.animate(with: (0..<3).map { Art.texture("fire-\($0)") }, timePerFrame: 0.13)),
-            ]))
-            add(fire, to: node, z: 0.1)
-            add(glow(s * 1.6, Palette.fireGlow, alpha: 0.35), to: node, z: 0.2)
+            add(fire(x: x, y: y), to: node, z: 0.1)
         case .ice:
             add(Art.sprite("ice", size: s), to: node, z: 0.1)
         case .crack:
             add(Art.sprite("crack", size: s), to: node, z: 0.1)
         case .vent:
-            add(Art.sprite("vent", size: s), to: node, z: 0.1)
+            add(passage(x: x, y: y, flat: liesFlat(view, x, y)), to: node, z: 0.1)
         case .shrinker:
             add(Art.sprite("shrinker", size: s), to: node, z: 0.1)
         case .teleport:
@@ -234,7 +271,12 @@ final class BoardNode: SKNode {
         let part = CGRect(x: CGFloat(x % 2) * 0.5, y: CGFloat(1 - y % 2) * 0.5, width: 0.5, height: 0.5)
         node.addChild(SKSpriteNode(texture: SKTexture(rect: part, in: Art.texture("wall")), size: CGSize(width: s, height: s)))
 
-        func solid(_ dx: Int, _ dy: Int) -> Bool { [.wall, .void].contains(kind(view, x + dx, y + dy)) }
+        // The sides of a narrow passage are wall too.
+        func solid(_ dx: Int, _ dy: Int) -> Bool {
+            let other = kind(view, x + dx, y + dy)
+            if other == .vent { return (dy != 0) == liesFlat(view, x + dx, y + dy) }
+            return other == .wall || other == .void
+        }
         let t = s * 0.1
         let edge = (s - t) / 2
         for (dx, dy) in [(0, -1), (0, 1), (-1, 0), (1, 0)] where !solid(dx, dy) {
@@ -244,6 +286,79 @@ final class BoardNode: SKNode {
         for (dx, dy) in [(-1, -1), (1, -1), (-1, 1), (1, 1)] where !solid(dx, dy) && solid(dx, 0) && solid(0, dy) {
             add(bar(t, t, Palette.rim, x: CGFloat(dx) * edge, y: CGFloat(-dy) * edge), to: node, z: 0.1)
         }
+    }
+
+    /// A narrow passage runs sideways unless it has walls on its left and right.
+    private func liesFlat(_ view: GameView, _ x: Int, _ y: Int) -> Bool {
+        !(kind(view, x - 1, y) == .wall && kind(view, x + 1, y) == .wall)
+    }
+
+    /// Stone narrows the floor to a gap that only a small robot gets through.
+    private func passage(x: Int, y: Int, flat: Bool) -> SKNode {
+        let s = side
+        let node = SKNode()
+        node.addChild(square(s, Palette.passageShade))
+        for top in [true, false] {
+            // Texture coordinates start bottom left: a quarter of a tile of the stone pattern.
+            let part = CGRect(
+                x: CGFloat(x % 2) * 0.5, y: CGFloat(1 - y % 2) * 0.5 + (top ? 0.375 : 0), width: 0.5, height: 0.125
+            )
+            let way: CGFloat = top ? 1 : -1
+            let stone = SKSpriteNode(
+                texture: SKTexture(rect: part, in: Art.texture("wall")), size: CGSize(width: s, height: s / 4)
+            )
+            stone.position.y = way * s * 0.375
+            add(stone, to: node, z: 0.01)
+            // Rims along the gap and at both ends.
+            add(bar(s, s * 0.1, Palette.rim, x: 0, y: way * s * 0.3), to: node, z: 0.02)
+            for end in [CGFloat(-0.45), 0.45] {
+                add(bar(s * 0.1, s / 4, Palette.rim, x: end * s, y: way * s * 0.375), to: node, z: 0.02)
+            }
+        }
+        add(bar(s, s * 0.07, Palette.shadow, x: 0, y: s * 0.215), to: node, z: 0.03)
+        if !flat { node.zRotation = -.pi / 2 }
+        return node
+    }
+
+    /// Flickering flames on scorched floor, with sparks flying off.
+    private func fire(x: Int, y: Int) -> SKNode {
+        let s = side
+        let node = SKNode()
+        let first = (x * 5 + y * 3) % 12
+        let flames = Art.sprite("fire-\(first)", size: s)
+        flames.run(.repeatForever(.animate(
+            with: (0..<12).map { Art.texture("fire-\((first + $0) % 12)") }, timePerFrame: 0.07
+        )))
+        node.addChild(flames)
+
+        let light = glow(s * 1.7, Palette.fireGlow, alpha: 0.35)
+        light.run(.repeatForever(.sequence([
+            .fadeAlpha(to: 0.5, duration: 0.11), .fadeAlpha(to: 0.28, duration: 0.17),
+            .fadeAlpha(to: 0.42, duration: 0.09), .fadeAlpha(to: 0.3, duration: 0.13),
+        ])))
+        add(light, to: node, z: 0.1)
+
+        for i in 0..<5 {
+            let spark = SKShapeNode(circleOfRadius: s * 0.035)
+            spark.fillColor = Palette.spark
+            spark.strokeColor = .clear
+            spark.alpha = 0
+            let life = 0.62 + Double(i) * 0.09
+            let angle = CGFloat(i) * 2.4 + CGFloat(x)
+            let start = CGPoint(x: cos(angle) * s * 0.15, y: sin(angle) * s * 0.15)
+            spark.run(.sequence([
+                .wait(forDuration: Double(i) * 0.17),
+                .repeatForever(.sequence([
+                    .group([.move(to: start, duration: 0), .fadeAlpha(to: 1, duration: 0), .scale(to: 1, duration: 0)]),
+                    .group([
+                        .move(to: CGPoint(x: start.x * 4, y: start.y * 4), duration: life),
+                        .fadeOut(withDuration: life), .scale(to: 0.4, duration: life),
+                    ]),
+                ])),
+            ]))
+            add(spark, to: node, z: 0.2)
+        }
+        return node
     }
 
     // MARK: - Beams, crates and cells
