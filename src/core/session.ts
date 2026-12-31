@@ -1,11 +1,14 @@
 import { apply, collapse, isSolved } from './rules';
 import { parseLevel } from './level';
+import { soundsFor, type Sound } from './sounds';
 import type { Board, Command, LevelData, State } from './types';
 
 /** One attempt at a level. There is no undo: a mistake is mended by starting over. */
 export class Session {
   readonly board: Board;
   state: State;
+  /** What the latest command or collapse sounded like. */
+  sounds: Sound[] = [];
   private readonly initial: State;
 
   constructor(data: LevelData) {
@@ -20,19 +23,24 @@ export class Session {
 
   /** Returns true if something visibly changed. */
   command(robot: number, command: Command): boolean {
+    this.sounds = [];
     if (this.solved) return false;
     const next = apply(this.board, this.state, robot, command);
     if (next === this.state) return false;
+    this.sounds = soundsFor(this.board, this.state, next, robot, command);
     this.state = next;
     return true;
   }
 
   /** A cracked floor gives way; see `crackingRobot`. */
   collapse(): void {
-    this.state = collapse(this.board, this.state);
+    const next = collapse(this.board, this.state);
+    this.sounds = soundsFor(this.board, this.state, next);
+    this.state = next;
   }
 
   restart(): void {
     this.state = this.initial;
+    this.sounds = [];
   }
 }

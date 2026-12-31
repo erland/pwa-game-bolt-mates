@@ -1,0 +1,59 @@
+import { isDoorOpen, isExitOpen, isSolved, kindAt, laserBeams, tileAt } from './rules';
+import type { Board, Command, Pos, State } from './types';
+
+/** Every sound the game can make. Each has a file of the same name in tvos/BoltMates/Sound. */
+export const SOUNDS = [
+  'kor', 'knuff', 'magnet', 'kolv', 'lyft', 'byte', 'dorr', 'uttag', 'utgang', 'klar', 'teleport', 'krymp',
+  'laser', 'spricka', 'ras', 'dod-eld', 'dod-laser', 'dod-fall',
+] as const;
+export type Sound = (typeof SOUNDS)[number];
+
+const DEATHS = { fire: 'dod-eld', laser: 'dod-laser', fall: 'dod-fall' } as const;
+
+const moved = (a: Pos, b: Pos): boolean => a.x !== b.x || a.y !== b.y;
+
+/**
+ * What is heard when the game goes from one state to the next. `command` is what the robot did,
+ * or null when the floor gave way by itself. 'spricka' is a countdown and is started by whoever
+ * runs the clock.
+ */
+export function soundsFor(board: Board, before: State, after: State, robot = 0, command: Command | null = null): Sound[] {
+  if (before === after) return [];
+  const heard = new Set<Sound>();
+  const boxesMoved = after.boxes.length !== before.boxes.length || after.boxes.some((b, i) => moved(b, before.boxes[i]));
+  const robotsMoved = after.robots.filter((r, i) => !r.carried && moved(r, before.robots[i]));
+
+  if (command?.type === 'move') {
+    if (robotsMoved.length) heard.add('kor');
+    if (boxesMoved) heard.add('knuff');
+  } else if (command?.type === 'action') {
+    const module = before.robots[robot].module;
+    if (after.robots[robot].module !== module) heard.add('byte');
+    else if (module === 'magnet') heard.add('magnet');
+    else if (module === 'piston') heard.add('kolv');
+  }
+  if (after.robots.some((r, i) => r.carried !== before.robots[i].carried)) heard.add('lyft');
+  if (after.robots.some((r, i) => r.small !== before.robots[i].small)) heard.add('krymp');
+
+  // Stepping onto a teleport pad and coming out somewhere else than next door.
+  const jumped = (from: Pos, to: Pos) => tileAt(board, to).kind === 'teleport' && Math.abs(to.x - from.x) + Math.abs(to.y - from.y) > 1;
+  if (
+    after.robots.some((r, i) => jumped(before.robots[i], r)) ||
+    (after.boxes.length === before.boxes.length && after.boxes.some((b, i) => jumped(before.boxes[i], b)))
+  ) heard.add('teleport');
+
+  board.tiles.forEach((tile, i) => {
+    if (tile.kind !== 'door') return;
+    const p = { x: i % board.width, y: Math.floor(i / board.width) };
+    if (isDoorOpen(board, before, p) !== isDoorOpen(board, after, p)) heard.add('dorr');
+  });
+  const seated = (state: State) => state.boxes.filter((b) => b.cell && kindAt(board, state, b) === 'socket').length;
+  if (seated(after) > seated(before)) heard.add('uttag');
+  if (!isExitOpen(board, before) && isExitOpen(board, after)) heard.add('utgang');
+  if (!laserBeams(board, before).length && laserBeams(board, after).length) heard.add('laser');
+
+  if (after.lost) heard.add(DEATHS[after.lost]);
+  else if (after.broken.length > before.broken.length) heard.add('ras');
+  if (isSolved(board, after)) heard.add('klar');
+  return [...heard];
+}

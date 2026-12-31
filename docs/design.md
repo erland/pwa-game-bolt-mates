@@ -149,6 +149,12 @@ Webben och tvOS har samma flöde:
   ligger där. Den som bär någon sätter ner kollegan i stället för att byta.
 - Börja om är gemensamt för båda spelarna.
 
+## Ljud
+
+Syntetiserade effekter (`scripts/sounds.py`), samma filer på båda plattformarna. Kärnan säger vad
+som hörs (`src/core/sounds.ts`), så att båda låter lika. Knappar har inget eget ljud: dörren de
+styr hörs ändå. Ingen musik än.
+
 ## Ny bana
 
 Lägg en JSON-fil i `src/levels/`, lägg till den i `src/levels/index.ts` och kör `npm run build:core`.
