@@ -101,7 +101,11 @@ När `Module` får nya värden eller en ny sorts ruta införs: uppdatera `bridge
 - Första handkontrollen är spelare 1, andra spelare 2. Siri-fjärrkontrollen tar nästa lediga plats.
 - Fjärrkontrollen går på klick, inte svep, så att en snudd på ytan inte flyttar roboten.
 - Under spelet öppnar Bakåt/Meny pausmenyn. På startskärmen släpps trycket till systemet, så att
-  Bakåt går till hemskärmen, vilket Apple brukar kräva. Inför App Store saknas appikon.
+  Bakåt går till hemskärmen, vilket Apple brukar kräva.
+- Appikonen är lagrad i tre lager (golv, kraftcell, robotar) för tvOS parallax, och ritas tillsammans
+  med Top Shelf-bilderna av `scripts/appicon.cjs`.
+- `PrivacyInfo.xcprivacy` anger att appen använder `UserDefaults` för sina egna inställningar, och
+  inget samlas in. `Info.plist` anger att appen inte använder kryptering.
 
 ## Skärmar
 

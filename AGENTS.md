@@ -41,6 +41,7 @@ npm run build        # typkontroll (tsc) + webbygge
 npm run build:core   # bygger tvos/BoltMates/Resources/core.js
 npm run build:art    # ritar art/*.svg till tvos/BoltMates/Art/*.png (kräver Playwright)
 npm run build:sound  # syntetiserar ljuden till tvos/BoltMates/Sound (kräver Python och numpy)
+npm run build:appicon  # ritar appikon och Top Shelf-bilder till tvos/BoltMates/Assets.xcassets (kräver Playwright)
 ```
 
 Kör `npm test` och `npm run build` före commit.
@@ -53,6 +54,8 @@ Kör `npm test` och `npm run build` före commit.
   och checka in resultatet när `src/core`, `src/levels` eller `src/native` ändras. CI stoppar annars.
 - **PNG-filerna i `tvos/BoltMates/Art` är genererade.** Ändra SVG-filen i `art/`, kör
   `npm run build:art` och checka in även `art/rendered.json`. Ett test säger till annars.
+- **Appikonen och Top Shelf-bilderna** i `tvos/BoltMates/Assets.xcassets` är genererade av
+  `scripts/appicon.cjs` ur grafiken i `art/`. Kör `npm run build:appicon` om robotarna eller golvet ändras.
 - Webben och tvOS ska se likadana ut: ändras ritningen på ena stället ändras den även på det andra.
 - **Ljuden i `tvos/BoltMates/Sound` är genererade** av `scripts/sounds.py`. Vilka som hörs när
   bestäms i `src/core/sounds.ts`; 'spricka' startas av den som sköter klockan.
