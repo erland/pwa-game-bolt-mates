@@ -22,6 +22,8 @@ enum Palette {
     static let shade = UIColor(hex: 0x180e0a).withAlphaComponent(0.88)
     static let rim = UIColor(hex: 0xc9b29c)
     static let pit = UIColor(hex: 0x1a0d08)
+    static let tunnelStone = UIColor(hex: 0x3d332e)
+    static let grating = UIColor(hex: 0x4a3b36)
     static let pitEdge = UIColor(hex: 0x4a2c1f)
     static let shadow = UIColor(hex: 0x28120a).withAlphaComponent(0.32)
     static let ring = UIColor(hex: 0xffe9a8)

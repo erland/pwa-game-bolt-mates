@@ -139,7 +139,7 @@ function refresh(): void {
   $('#title').textContent = `${levelIndex + 1}. ${session.board.name}`;
   $('#hint').textContent = session.board.hint;
   $('#status').replaceChildren(...session.state.robots.map(statusItem));
-  $<HTMLButtonElement>('[data-do="action"]').disabled = !canUse(session.state, active);
+  $<HTMLButtonElement>('[data-do="action"]').disabled = !canUse(session.board, session.state, active);
 }
 
 /** What "back" (Esc, Menu or B) does on the open screen; nothing on the title and win screens. */

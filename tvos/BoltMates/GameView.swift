@@ -49,6 +49,7 @@ struct Tile: Decodable {
 
     enum Kind: String, Decodable {
         case void, wall, floor, pit, exit, socket, tube, hurdle, bench, button, door
+        case elevator, tunnel
         case fire, ice, crack, vent, shrinker, teleport, emitter, sensor
     }
 }
@@ -103,6 +104,8 @@ struct Robot: Decodable {
     /// On the other robot's back.
     let carried: Bool
     let small: Bool
+    /// Down at tunnel level.
+    let below: Bool
 
     var position: GridPoint { GridPoint(x: x, y: y) }
 }

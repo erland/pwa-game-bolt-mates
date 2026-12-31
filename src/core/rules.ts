@@ -44,6 +44,17 @@ export function isDoorOpen(board: Board, state: State, p: Pos): boolean {
 
 const indexOf = (board: Board, p: Pos): number => p.y * board.width + p.x;
 
+/**
+ * Is this square at tunnel level right now? Tunnels always are, elevators while their button is
+ * held. Robots only roll between squares on the same level.
+ */
+export function isBelow(board: Board, state: State, p: Pos): boolean {
+  const t = tileAt(board, p);
+  return t.kind === 'tunnel' || (t.kind === 'elevator' && isPressed(board, state, t.id));
+}
+
+const level = (board: Board, state: State, a: Pos, b: Pos): boolean => isBelow(board, state, a) === isBelow(board, state, b);
+
 /** The kind of a tile as it is now: a smothered fire is floor and a broken floor is a pit. */
 export function kindAt(board: Board, state: State, p: Pos): Tile['kind'] {
   const kind = tileAt(board, p).kind;
@@ -54,6 +65,7 @@ export function kindAt(board: Board, state: State, p: Pos): Tile['kind'] {
 
 const GROUND = new Set<Tile['kind']>([
   'floor', 'exit', 'button', 'socket', 'bench', 'fire', 'ice', 'crack', 'shrinker', 'teleport', 'sensor',
+  'elevator', 'tunnel',
 ]);
 
 /** Can a robot of this size be on this tile, ignoring other robots and boxes? Fire lets it in. */
@@ -64,9 +76,12 @@ function walkable(board: Board, state: State, p: Pos, small = false): boolean {
   return GROUND.has(kind);
 }
 
-/** Like `walkable`, but for boxes and cells, which also fit in tubes. */
-const passable = (board: Board, state: State, p: Pos): boolean =>
-  kindAt(board, state, p) === 'tube' || walkable(board, state, p);
+/** Like `walkable`, but for boxes and cells, which also fit in tubes, but not in elevators or tunnels. */
+const passable = (board: Board, state: State, p: Pos): boolean => {
+  const kind = kindAt(board, state, p);
+  if (kind === 'elevator' || kind === 'tunnel') return false;
+  return kind === 'tube' || walkable(board, state, p);
+};
 
 /** Free for a robot, and for a box or cell, respectively. A power cell never goes into fire. */
 const free = (board: Board, state: State, p: Pos, small = false): boolean =>
@@ -166,7 +181,8 @@ function walk(board: Board, state: State, i: number, dir: Dir): State {
     const other = teleportFrom(board, next, to);
     if (other) return withRobot(next, i, { ...next.robots[i], ...other });
     if (kind === 'shrinker') return withRobot(next, i, { ...next.robots[i], small: !robot.small });
-    if (kind !== 'ice' || !free(board, next, step(to, dir), robot.small)) return next;
+    const on = step(to, dir);
+    if (kind !== 'ice' || !free(board, next, on, robot.small) || !level(board, next, to, on)) return next;
   }
 }
 
@@ -176,7 +192,7 @@ function move(board: Board, state: State, i: number, dir: Dir): State {
   if (robot.carried) return state;
   const target = step(robot, dir);
   const turned = robot.dir === dir ? state : withRobot(state, i, { ...robot, dir });
-  if (!walkable(board, state, target, robot.small) || robotAt(state, target) >= 0) return turned;
+  if (!walkable(board, state, target, robot.small) || !level(board, state, robot, target) || robotAt(state, target) >= 0) return turned;
 
   const box = boxAt(state, target);
   let next = turned;
@@ -196,7 +212,7 @@ function move(board: Board, state: State, i: number, dir: Dir): State {
  */
 export function magnetTarget(board: Board, state: State, i: number): { box: number; distance: number } | null {
   const robot = state.robots[i];
-  if (robot.module !== 'magnet' || robot.carried) return null;
+  if (robot.module !== 'magnet' || robot.carried || isBelow(board, state, robot)) return null;
   for (let d = 1; ; d++) {
     const p = step(robot, robot.dir, d);
     const box = boxAt(state, p);
@@ -215,7 +231,7 @@ function pull(board: Board, state: State, i: number): State {
 
   if (target.distance === 1) {
     const back = step(robot, robot.dir, -1);
-    if (!free(board, state, back)) return state;
+    if (!free(board, state, back) || !level(board, state, robot, back)) return state;
     // The box takes the robot's place, so a cracked floor there still holds.
     const next = withBox(leave(board, withRobot(state, i, { ...robot, ...back }), box), target.box, robot);
     return kindAt(board, next, back) === 'fire' ? { ...next, lost: 'fire' } : next;
@@ -240,10 +256,10 @@ function lift(board: Board, state: State, i: number): State {
   if (tileAt(board, at).kind === 'hurdle') at = step(at, robot.dir);
 
   if (other.carried) {
-    if (!free(board, state, at, other.small) || kindAt(board, state, at) === 'fire') return state;
+    if (!free(board, state, at, other.small) || kindAt(board, state, at) === 'fire' || isBelow(board, state, at)) return state;
     return withRobot(state, 1 - i, { ...other, ...at, carried: false });
   }
-  if (!same(other, at)) return state;
+  if (!same(other, at) || isBelow(board, state, at)) return state;
   return withRobot(leave(board, state, other, other.small), 1 - i, { ...other, x: robot.x, y: robot.y, carried: true });
 }
 
@@ -260,14 +276,15 @@ function swap(state: State, i: number, bench: number): State {
 }
 
 /** Is there anything for this robot's "Använd" button to do, here and now? */
-export function canUse(state: State, i: number): boolean {
+export function canUse(board: Board, state: State, i: number): boolean {
   const robot = state.robots[i];
-  return !robot.carried && !robot.small && (robot.module !== 'none' || benchAt(state, robot) >= 0);
+  return !robot.carried && !robot.small && !isBelow(board, state, robot) && (robot.module !== 'none' || benchAt(state, robot) >= 0);
 }
 
 function use(board: Board, state: State, i: number): State {
   const robot = state.robots[i];
-  if (robot.carried || robot.small) return state;
+  // Nothing works underground.
+  if (robot.carried || robot.small || isBelow(board, state, robot)) return state;
   // Carrying comes before swapping, so nobody can leave the lift with a colleague on its back.
   if (state.robots[1 - i].carried) return lift(board, state, i);
   const bench = benchAt(state, robot);
@@ -296,7 +313,7 @@ function trace(board: Board, state: State, on: (blinking: boolean) => boolean): 
     for (;;) {
       const kind = kindAt(board, state, p);
       const box = boxAt(state, p);
-      if (kind === 'wall' || kind === 'void' || kind === 'emitter') return;
+      if (kind === 'wall' || kind === 'void' || kind === 'emitter' || kind === 'tunnel') return;
       if (kind === 'door' && !isDoorOpen(board, state, p)) return;
       if (box >= 0 && !state.boxes[box].glass) return;
       beams.push({ ...p, horizontal: tile.dir === 'left' || tile.dir === 'right' });
@@ -336,7 +353,8 @@ export function blinkTime(board: Board, state: State): number {
 
 /** A robot that laser light falls on is destroyed. */
 function burn(board: Board, state: State): State {
-  const hit = laserBeams(board, state).some((p) => state.robots.some((r) => same(r, p)));
+  // Light passes over a lowered elevator without reaching whoever is down there.
+  const hit = laserBeams(board, state).some((p) => state.robots.some((r) => same(r, p) && !isBelow(board, state, r)));
   return hit ? { ...state, lost: 'laser' } : state;
 }
 
@@ -347,7 +365,7 @@ export function destroyed(board: Board, state: State): number[] {
   const hit = (r: Robot): boolean => {
     if (state.lost === 'fire') return kindAt(board, state, r) === 'fire';
     if (state.lost === 'fall') return kindAt(board, state, r) === 'pit';
-    return beams.some((p) => same(r, p));
+    return !isBelow(board, state, r) && beams.some((p) => same(r, p));
   };
   return [0, 1].filter((i) => hit(state.robots[i]));
 }

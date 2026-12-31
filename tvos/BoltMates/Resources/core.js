@@ -48,6 +48,15 @@ var BoltMates = (function(exports) {
 		return t.kind === "door" && (isPressed(board, state, t.id) || occupied(state, p));
 	}
 	var indexOf = (board, p) => p.y * board.width + p.x;
+	/**
+	* Is this square at tunnel level right now? Tunnels always are, elevators while their button is
+	* held. Robots only roll between squares on the same level.
+	*/
+	function isBelow(board, state, p) {
+		const t = tileAt(board, p);
+		return t.kind === "tunnel" || t.kind === "elevator" && isPressed(board, state, t.id);
+	}
+	var level = (board, state, a, b) => isBelow(board, state, a) === isBelow(board, state, b);
 	/** The kind of a tile as it is now: a smothered fire is floor and a broken floor is a pit. */
 	function kindAt(board, state, p) {
 		const kind = tileAt(board, p).kind;
@@ -66,7 +75,9 @@ var BoltMates = (function(exports) {
 		"crack",
 		"shrinker",
 		"teleport",
-		"sensor"
+		"sensor",
+		"elevator",
+		"tunnel"
 	]);
 	/** Can a robot of this size be on this tile, ignoring other robots and boxes? Fire lets it in. */
 	function walkable(board, state, p, small = false) {
@@ -75,8 +86,12 @@ var BoltMates = (function(exports) {
 		if (kind === "vent") return small;
 		return GROUND.has(kind);
 	}
-	/** Like `walkable`, but for boxes and cells, which also fit in tubes. */
-	var passable = (board, state, p) => kindAt(board, state, p) === "tube" || walkable(board, state, p);
+	/** Like `walkable`, but for boxes and cells, which also fit in tubes, but not in elevators or tunnels. */
+	var passable = (board, state, p) => {
+		const kind = kindAt(board, state, p);
+		if (kind === "elevator" || kind === "tunnel") return false;
+		return kind === "tube" || walkable(board, state, p);
+	};
 	/** Free for a robot, and for a box or cell, respectively. A power cell never goes into fire. */
 	var free = (board, state, p, small = false) => walkable(board, state, p, small) && !occupied(state, p);
 	var freeForBox = (board, state, p, box) => passable(board, state, p) && !occupied(state, p) && !(box.cell && kindAt(board, state, p) === "fire");
@@ -211,7 +226,8 @@ var BoltMates = (function(exports) {
 				...next.robots[i],
 				small: !robot.small
 			});
-			if (kind !== "ice" || !free(board, next, step(to, dir), robot.small)) return next;
+			const on = step(to, dir);
+			if (kind !== "ice" || !free(board, next, on, robot.small) || !level(board, next, to, on)) return next;
 		}
 	}
 	/** Walk one tile, pushing a single box if there is room behind it. A blocked robot only turns. */
@@ -223,7 +239,7 @@ var BoltMates = (function(exports) {
 			...robot,
 			dir
 		});
-		if (!walkable(board, state, target, robot.small) || robotAt(state, target) >= 0) return turned;
+		if (!walkable(board, state, target, robot.small) || !level(board, state, robot, target) || robotAt(state, target) >= 0) return turned;
 		const box = boxAt(state, target);
 		let next = turned;
 		if (box >= 0) {
@@ -245,7 +261,7 @@ var BoltMates = (function(exports) {
 	*/
 	function magnetTarget(board, state, i) {
 		const robot = state.robots[i];
-		if (robot.module !== "magnet" || robot.carried) return null;
+		if (robot.module !== "magnet" || robot.carried || isBelow(board, state, robot)) return null;
 		for (let d = 1;; d++) {
 			const p = step(robot, robot.dir, d);
 			const box = boxAt(state, p);
@@ -269,7 +285,7 @@ var BoltMates = (function(exports) {
 		const box = state.boxes[target.box];
 		if (target.distance === 1) {
 			const back = step(robot, robot.dir, -1);
-			if (!free(board, state, back)) return state;
+			if (!free(board, state, back) || !level(board, state, robot, back)) return state;
 			const next = withBox(leave(board, withRobot(state, i, {
 				...robot,
 				...back
@@ -296,14 +312,14 @@ var BoltMates = (function(exports) {
 		let at = step(robot, robot.dir);
 		if (tileAt(board, at).kind === "hurdle") at = step(at, robot.dir);
 		if (other.carried) {
-			if (!free(board, state, at, other.small) || kindAt(board, state, at) === "fire") return state;
+			if (!free(board, state, at, other.small) || kindAt(board, state, at) === "fire" || isBelow(board, state, at)) return state;
 			return withRobot(state, 1 - i, {
 				...other,
 				...at,
 				carried: false
 			});
 		}
-		if (!same(other, at)) return state;
+		if (!same(other, at) || isBelow(board, state, at)) return state;
 		return withRobot(leave(board, state, other, other.small), 1 - i, {
 			...other,
 			x: robot.x,
@@ -332,7 +348,7 @@ var BoltMates = (function(exports) {
 	}
 	function use(board, state, i) {
 		const robot = state.robots[i];
-		if (robot.carried || robot.small) return state;
+		if (robot.carried || robot.small || isBelow(board, state, robot)) return state;
 		if (state.robots[1 - i].carried) return lift(board, state, i);
 		const bench = benchAt(state, robot);
 		if (bench >= 0) return swap(state, i, bench);
@@ -355,7 +371,7 @@ var BoltMates = (function(exports) {
 			for (;;) {
 				const kind = kindAt(board, state, p);
 				const box = boxAt(state, p);
-				if (kind === "wall" || kind === "void" || kind === "emitter") return;
+				if (kind === "wall" || kind === "void" || kind === "emitter" || kind === "tunnel") return;
 				if (kind === "door" && !isDoorOpen(board, state, p)) return;
 				if (box >= 0 && !state.boxes[box].glass) return;
 				beams.push({
@@ -392,7 +408,7 @@ var BoltMates = (function(exports) {
 	}
 	/** A robot that laser light falls on is destroyed. */
 	function burn(board, state) {
-		return laserBeams(board, state).some((p) => state.robots.some((r) => same(r, p))) ? {
+		return laserBeams(board, state).some((p) => state.robots.some((r) => same(r, p) && !isBelow(board, state, r))) ? {
 			...state,
 			lost: "laser"
 		} : state;
@@ -404,7 +420,7 @@ var BoltMates = (function(exports) {
 		const hit = (r) => {
 			if (state.lost === "fire") return kindAt(board, state, r) === "fire";
 			if (state.lost === "fall") return kindAt(board, state, r) === "pit";
-			return beams.some((p) => same(r, p));
+			return !isBelow(board, state, r) && beams.some((p) => same(r, p));
 		};
 		return [0, 1].filter((i) => hit(state.robots[i]));
 	}
@@ -437,6 +453,7 @@ var BoltMates = (function(exports) {
 	*   'm' shrinking machine   ':' vent   'o' teleport (a pair)
 	*   '>' '<' 'v' 'n' laser pointing that way   '3' '4' plate that lights the lasers for robot 1 or 2
 	*   '}' '{' 'W' 'M' blinking laser pointing right, left, down or up
+	*   'P' 'Q' 'R' 'S' elevator lowered by button a, b, c or d   'u' tunnel
 	*   'a'-'d' button         'A'-'D' door opened by the button with the same letter
 	*/
 	function parseLevel(data) {
@@ -461,6 +478,11 @@ var BoltMates = (function(exports) {
 				kind: "door",
 				id: c.toLowerCase()
 			};
+			else if (c >= "P" && c <= "S") tile = {
+				kind: "elevator",
+				id: "abcd"["PQRS".indexOf(c)]
+			};
+			else if (c === "u") tile = { kind: "tunnel" };
 			else if (c === "1" || c === "2") starts[Number(c) - 1] = {
 				x,
 				y
@@ -602,12 +624,12 @@ var BoltMates = (function(exports) {
 		const jumped = (from, to) => tileAt(board, to).kind === "teleport" && Math.abs(to.x - from.x) + Math.abs(to.y - from.y) > 1;
 		if (after.robots.some((r, i) => jumped(before.robots[i], r)) || after.boxes.length === before.boxes.length && after.boxes.some((b, i) => jumped(before.boxes[i], b))) heard.add("teleport");
 		board.tiles.forEach((tile, i) => {
-			if (tile.kind !== "door") return;
 			const p = {
 				x: i % board.width,
 				y: Math.floor(i / board.width)
 			};
-			if (isDoorOpen(board, before, p) !== isDoorOpen(board, after, p)) heard.add("dorr");
+			const state = tile.kind === "door" ? isDoorOpen : tile.kind === "elevator" ? isBelow : null;
+			if (state && state(board, before, p) !== state(board, after, p)) heard.add("dorr");
 		});
 		const seated = (state) => state.boxes.filter((b) => b.cell && kindAt(board, state, b) === "socket").length;
 		if (seated(after) > seated(before)) heard.add("uttag");
@@ -832,6 +854,21 @@ var BoltMates = (function(exports) {
 				"#2...a..B..*#",
 				"#############"
 			]
+		},
+		{
+			id: "13",
+			name: "Hissen",
+			hint: "Hissen åker ned till tunneln medan knappen med samma bokstav hålls ned, och upp igen när den släpps.",
+			modules: ["none", "none"],
+			rows: [
+				"###########",
+				"#1..###..*#",
+				"#.a.###.b.#",
+				"#..PuuuQ..#",
+				"#.b.###.a.#",
+				"#2..###..*#",
+				"###########"
+			]
 		}
 	];
 	// src/native/bridge.ts
@@ -860,6 +897,10 @@ var BoltMates = (function(exports) {
 					...tile,
 					active: isPressed(board, state, tile.id)
 				};
+				if (tile.kind === "elevator") return {
+					...tile,
+					active: isBelow(board, state, p)
+				};
 				if (tile.kind === "door") return {
 					...tile,
 					active: isDoorOpen(board, state, p)
@@ -887,6 +928,7 @@ var BoltMates = (function(exports) {
 				const target = magnetTarget(board, state, i);
 				return {
 					...robot,
+					below: isBelow(board, state, robot),
 					magnetDistance: target?.distance ?? null
 				};
 			}),

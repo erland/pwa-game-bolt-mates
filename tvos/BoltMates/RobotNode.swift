@@ -86,7 +86,9 @@ final class RobotNode: PieceNode {
     func show(_ robot: Robot, active: Bool) {
         guard !isDead else { return }
         let scale: CGFloat = robot.carried ? 0.55 : robot.small ? 0.65 : 1
-        scaler.setScale(Self.size * scale)
+        // Further away, and in the shade, down at tunnel level.
+        scaler.setScale(Self.size * scale * (robot.below ? 0.8 : 1))
+        scaler.alpha = robot.below ? 0.65 : 1
         // A carried robot sits on top of its carrier.
         scaler.position.y = robot.carried ? side * 0.35 : 0
         ring.isHidden = !active

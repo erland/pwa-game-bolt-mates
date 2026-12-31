@@ -82,7 +82,7 @@ jobs:
             xcrun simctl io "$UDID" screenshot "screenshots/$name.png"
           }
           shoot title
-          for level in 0 1 2 3 4 5 6 7 8 9 10 11; do
+          for level in 0 1 2 3 4 5 6 7 8 9 10 11 12; do
             shoot "level-$((level + 1))" -level $level
           done
           shoot end -screen end

@@ -4,7 +4,7 @@
  *
  * Built to tvos/BoltMates/Resources/core.js with `npm run build:core`.
  */
-import { BLINK_WARN_MS, blinkTime, comingBeams, CRACK_MS, crackingRobot, destroyed, isDoorOpen, isExitOpen, isPressed, kindAt, laserBeams, magnetTarget, tileAt } from '../core/rules';
+import { BLINK_WARN_MS, blinkTime, comingBeams, CRACK_MS, crackingRobot, destroyed, isBelow, isDoorOpen, isExitOpen, isPressed, kindAt, laserBeams, magnetTarget, tileAt } from '../core/rules';
 import { Session } from '../core/session';
 import type { Dir } from '../core/types';
 import { LEVELS } from '../levels';
@@ -23,6 +23,7 @@ function view(): string {
     tiles: board.tiles.map((tile, i) => {
       const p = { x: i % board.width, y: Math.floor(i / board.width) };
       if (tile.kind === 'button') return { ...tile, active: isPressed(board, state, tile.id) };
+      if (tile.kind === 'elevator') return { ...tile, active: isBelow(board, state, p) };
       if (tile.kind === 'door') return { ...tile, active: isDoorOpen(board, state, p) };
       if (tile.kind === 'bench') return { kind: tile.kind, module: state.benches.find((b) => b.x === p.x && b.y === p.y)?.module };
       if (tile.kind === 'exit') return { kind: tile.kind, active: isExitOpen(board, state) };
@@ -33,7 +34,7 @@ function view(): string {
     }),
     robots: state.robots.map((robot, i) => {
       const target = magnetTarget(board, state, i);
-      return { ...robot, magnetDistance: target?.distance ?? null };
+      return { ...robot, below: isBelow(board, state, robot), magnetDistance: target?.distance ?? null };
     }),
     boxes: state.boxes,
     beams: laserBeams(board, state),

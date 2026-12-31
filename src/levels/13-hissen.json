@@ -1,0 +1,15 @@
+{
+  "id": "13",
+  "name": "Hissen",
+  "hint": "Hissen åker ned till tunneln medan knappen med samma bokstav hålls ned, och upp igen när den släpps.",
+  "modules": ["none", "none"],
+  "rows": [
+    "###########",
+    "#1..###..*#",
+    "#.a.###.b.#",
+    "#..PuuuQ..#",
+    "#.b.###.a.#",
+    "#2..###..*#",
+    "###########"
+  ]
+}

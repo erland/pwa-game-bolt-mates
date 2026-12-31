@@ -46,6 +46,7 @@ med tidigare. Än finns inga världar i spelet, bara banorna nedan i en följd.
 | 10 | Teleporten | skicka cellen till kollegan på andra sidan | klar |
 | 11 | Sprickorna | liten först över sprickan, sedan cellen | klar |
 | 12 | Blinkljuset | tajma förbi lasern och öppna för varandra | klar |
+| 13 | Hissen | den ena kör hissarna medan den andra åker genom tunneln | klar |
 
 ### Ledtexter
 
@@ -57,7 +58,7 @@ Kraftcellerna är egna föremål, skilda från lådorna. De ska in i särskilda 
 utgång får ström först när alla uttag har en cell. Lådorna är verktyg (till exempel för att
 hålla ner knappar), cellerna är målet. Bana 3 är den första med en cell.
 
-Bana 6–12 använder inga moduler utan varsitt hinder i fabriken.
+Bana 6–13 använder inga moduler utan varsitt hinder i fabriken.
 
 ## Teknik
 
@@ -148,6 +149,11 @@ Webben och tvOS har samma flöde:
 - **Blinkande laser** (`}` `{` `W` `M`): släckt i 2 sekunder, tänd i 2, om och om igen, och börjar
   släckt. En tunn linje visar var den lyser, och flimrar strax innan den tänds. Den som står i strålen
   när den tänds förstörs. Annars stoppas ljuset som för andra lasrar. Tiden står still i menyer.
+- **Hiss** (`P` `Q` `R` `S` för knapp a–d): står i golvnivå, och är nere i tunnelnivå så länge
+  knappen hålls ned. Den som står på hissen följer med.
+- **Tunnel** (`u`): går under golv och väggar. Robotar rullar bara mellan rutor i samma nivå, så
+  tunneln nås bara från en nedsänkt hiss. Lådor och celler kommer inte in i hissar eller tunnlar,
+  moduler fungerar inte där nere, och laserljus når inte dit.
 - **Krympmaskin** (`m`): varje gång en robot går dit byter den storlek. En liten robot kommer genom
   smala gångar (`:`) och bräcker inte sprucket golv, men kan inte knuffa eller använda sin modul.
 - **Teleport** (`o`, två stycken): den som går eller knuffas in kommer ut ur den andra, om den är ledig.
@@ -181,6 +187,7 @@ Alla steg (banfil, ordning, lösning, tester, CI och bantabellen) står i
 ' ' tomt   '#' vägg   '.' golv   '~' grop   '*' utgång
 '1' '2' robotarnas start   '$' låda
 'a'-'d' knapp   'A'-'D' dörr för knappen med samma bokstav
+'P' 'Q' 'R' 'S' hiss för knapp a, b, c eller d   'u' tunnel
 '%' kraftcell   '+' uttag (lika många som celler)
 '=' rör (bara lådor och celler)
 '^' låg spärr   '&' verkstadsbänk (modulen anges i "benches", i läsordning)

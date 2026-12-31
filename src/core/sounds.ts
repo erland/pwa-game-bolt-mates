@@ -1,4 +1,4 @@
-import { isDoorOpen, isExitOpen, isSolved, kindAt, laserBeams, tileAt } from './rules';
+import { isBelow, isDoorOpen, isExitOpen, isSolved, kindAt, laserBeams, tileAt } from './rules';
 import type { Board, Command, Pos, State } from './types';
 
 /** Every sound the game can make. Each has a file of the same name in tvos/BoltMates/Sound. */
@@ -43,9 +43,10 @@ export function soundsFor(board: Board, before: State, after: State, robot = 0, 
   ) heard.add('teleport');
 
   board.tiles.forEach((tile, i) => {
-    if (tile.kind !== 'door') return;
     const p = { x: i % board.width, y: Math.floor(i / board.width) };
-    if (isDoorOpen(board, before, p) !== isDoorOpen(board, after, p)) heard.add('dorr');
+    // An elevator going up or down sounds like a door.
+    const state = tile.kind === 'door' ? isDoorOpen : tile.kind === 'elevator' ? isBelow : null;
+    if (state && state(board, before, p) !== state(board, after, p)) heard.add('dorr');
   });
   const seated = (state: State) => state.boxes.filter((b) => b.cell && kindAt(board, state, b) === 'socket').length;
   if (seated(after) > seated(before)) heard.add('uttag');
