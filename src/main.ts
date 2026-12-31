@@ -1,7 +1,7 @@
 import './style.css';
-import { canUse, CRACK_MS, crackingRobot } from './core/rules';
+import { apply, canUse, CRACK_MS, crackingRobot, DELTA } from './core/rules';
 import { Session } from './core/session';
-import type { Dir } from './core/types';
+import type { Dir, Pos } from './core/types';
 import type { InputAction } from './input/actions';
 import { createGamepadPoller } from './input/gamepad';
 import { bindKeyboard } from './input/keyboard';
@@ -44,7 +44,44 @@ let active = 0;
 const coop = () => players === 2;
 const menuOpen = () => !overlay.hidden;
 
+/** The next step of each robot that is on its way to a tapped square. */
+const drives: (ReturnType<typeof setTimeout> | undefined)[] = [];
+/** A little longer than it takes to draw one tile of movement. */
+const STEP_MS = 140;
+
+function stopDriving(robot?: number): void {
+  for (const i of robot === undefined ? [0, 1] : [robot]) clearTimeout(drives[i]);
+}
+
+/**
+ * Drives straight ahead, along the longer way to the square, until level with it or stopped by
+ * something. Boxes are pushed as with any other move, but it never drives anyone to destruction.
+ */
+function driveTo(robot: number, goal: Pos): void {
+  stopDriving(robot);
+  const from = session.state.robots[robot];
+  const [dx, dy] = [goal.x - from.x, goal.y - from.y];
+  const dir: Dir = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up';
+  const ahead = DELTA[dir];
+  const left = (p: Pos) => (goal.x - p.x) * ahead.x + (goal.y - p.y) * ahead.y;
+  const attempt = session;
+  const step = () => {
+    if (session !== attempt || menuOpen()) return;
+    const before = session.state.robots[robot];
+    if (left(before) <= 0 || apply(session.board, session.state, robot, { type: 'move', dir }).lost) return;
+    session.command(robot, { type: 'move', dir });
+    afterInput();
+    // Stopped by something, or carried off the line by a teleport.
+    const now = session.state.robots[robot];
+    const [mx, my] = [now.x - before.x, now.y - before.y];
+    if (mx * ahead.x + my * ahead.y <= 0 || mx * ahead.y !== my * ahead.x) return;
+    drives[robot] = setTimeout(step, STEP_MS);
+  };
+  step();
+}
+
 function load(index: number): void {
+  stopDriving();
   levelIndex = index;
   store.set('level', String(index));
   store.set('started', '1');
@@ -100,8 +137,8 @@ function open(screen: Screen): void {
   }
   if (screen.help && app.classList.contains('touch')) {
     const help = coop()
-      ? 'Svep från din robot för att köra den. Tryck på den för att använda modulen.'
-      : 'Svep från en robot för att köra den. Tryck på den för att välja, och igen för att använda modulen.';
+      ? 'Svep från din robot, eller tryck en bit bort i rak linje, för att köra. Tryck på roboten för att använda modulen.'
+      : 'Tryck en bit bort för att köra den valda roboten, eller svep från en robot. Tryck på en robot för att välja, och igen för att använda modulen.';
     panel.append(Object.assign(document.createElement('p'), { textContent: help }));
   }
   overlay.append(panel);
@@ -245,6 +282,8 @@ function handle(input: InputAction): void {
   }
   // Solo, every device steers the active robot. With two players, each steers their own.
   const robot = (player: number) => (coop() ? player : active);
+  // Any new input takes over from a robot on its way somewhere.
+  stopDriving(input.type === 'dir' || input.type === 'action' ? robot(input.player) : undefined);
   switch (input.type) {
     case 'dir':
       session.command(robot(input.player), { type: 'move', dir: input.dir });
@@ -265,16 +304,34 @@ function handle(input: InputAction): void {
       menu();
       return;
   }
+  afterInput();
+}
+
+function afterInput(): void {
   refresh();
   if (session.solved) won();
   else if (session.state.lost) lost();
 }
 
 bindKeyboard(handle, coop, menuOpen);
-/** Tapping the other robot selects it; tapping your own uses its module. */
+/**
+ * Tapping the other robot selects it; tapping your own uses its module; tapping anywhere else drives
+ * there. With two players, the one in line with the square goes.
+ */
 function tap(x: number, y: number): void {
   const robot = renderer.robotNear(x, y);
-  if (robot === null) return;
+  if (robot === null) {
+    const goal = renderer.tileUnder(x, y);
+    if (!goal || menuOpen()) return;
+    if (!coop()) return driveTo(active, goal);
+    const away = (r: Pos) => Math.abs(r.x - goal.x) + Math.abs(r.y - goal.y);
+    const [nearest] = [0, 1]
+      .map((i) => ({ i, at: session.state.robots[i] }))
+      .filter(({ at }) => at.x === goal.x || at.y === goal.y)
+      .sort((a, b) => away(a.at) - away(b.at));
+    if (nearest) driveTo(nearest.i, goal);
+    return;
+  }
   if (coop()) handle({ type: 'action', player: robot });
   else handle(robot === active ? { type: 'action', player: 0 } : { type: 'switch' });
 }

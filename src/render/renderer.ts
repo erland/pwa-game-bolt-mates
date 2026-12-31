@@ -379,6 +379,15 @@ export class Renderer {
     return best;
   }
 
+  /** The grid square under a finger, given in canvas coordinates. */
+  tileUnder(px: number, py: number): Pos | null {
+    const { x, y, size } = this.layout;
+    const board = this.session?.board;
+    if (!board || !size) return null;
+    const tile = { x: Math.floor((px - x) / size), y: Math.floor((py - y) / size) };
+    return tileAt(board, tile).kind === 'void' ? null : tile;
+  }
+
   private glide(shown: Pos[], target: Pos[], dt: number, slides = false): void {
     // Undo can bring back a box that had burnt up.
     for (let i = shown.length; i < target.length; i++) shown[i] = { x: target[i].x, y: target[i].y };
