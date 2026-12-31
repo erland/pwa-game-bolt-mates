@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BLINK_OFF_MS, BLINK_ON_MS, blinkTime, comingBeams, crackingRobot, destroyed, isExitOpen, laserBeams } from '../src/core/rules';
+import { BLINK_OFF_MS, BLINK_ON_MS, blinkTime, comingBeams, crackingRobot, destroyed, isBelow, isExitOpen, laserBeams } from '../src/core/rules';
 import { Session } from '../src/core/session';
 import type { LevelData, Module } from '../src/core/types';
 
@@ -354,5 +354,34 @@ describe('blinking lasers', () => {
     expect(s.state.lit).toBe(false);
     const still = new Session(level(['1.2']));
     expect(still.command(0, wait)).toBe(false);
+  });
+});
+
+describe('elevators and tunnels', () => {
+  const lifts = () => new Session(level(['1PuQ.', '2a...']));
+
+  it('only let a robot into the tunnel from a lowered elevator', () => {
+    const s = lifts();
+    s.command(0, right); // onto the raised elevator
+    s.command(0, right); // the tunnel is below
+    expect(s.state.robots[0].x).toBe(1);
+    s.command(1, right); // holds button a
+    expect(isBelow(s.board, s.state, s.state.robots[0])).toBe(true);
+    expect(s.sounds).toContain('hiss-ner');
+    s.command(0, right);
+    expect(s.state.robots[0].x).toBe(2);
+    s.command(0, right); // the far elevator is up: nobody holds b
+    expect(s.state.robots[0].x).toBe(2);
+  });
+
+  it('cannot be entered from the floor while lowered, or by boxes', () => {
+    const down = new Session(level(['1P.', '2a.']));
+    down.command(1, right);
+    down.command(0, right);
+    expect(down.state.robots[0].x).toBe(0);
+
+    const box = new Session(level(['1$P2']));
+    box.command(0, right);
+    expect(box.state.boxes[0].x).toBe(1);
   });
 });

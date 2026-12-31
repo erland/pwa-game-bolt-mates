@@ -134,6 +134,16 @@ def dod_fall():  # stones work loose, rumble and tumble away, then a far thud
     thud = decay(sweep(.35, 90, 38), .09) + .5*decay(noise(.35, 80, 600), .06)
     return mix(cracks + [(.1, rumble, .75), (.18, stones, .5), (.2, whistle, .25), (1.3, thud, .65)], d)
 
+def elevator(f0, f1):   # a motor winding, the chain ticking past, and a stop
+    d = 0.6
+    motor = sweep(.46, f0, f1, 'soft')*env(int(SR*.46), .05, .06)
+    hum = sweep(.46, f0*2.01, f1*2.01, 'tri')*env(int(SR*.46), .08, .08)
+    chain = [(.03+i*.052, decay(noise(.02, 1200, 4500), .004), .3) for i in range(8)]
+    clunk = decay(sweep(.13, 120, 60), .035) + .5*decay(noise(.13, 200, 1800), .012)
+    return mix([(0, motor, .35), (0, hum, .15), (.45, clunk, .9)] + chain, d)
+def hiss_ner(): return elevator(190, 85)
+def hiss_upp(): return elevator(85, 190)
+
 def kolv():    # the piston: a hiss of pressure and a hard punch
     d = 0.4
     hiss = noise(.12, 1500, 6000)*env(int(SR*.12), .08, .02)
@@ -178,6 +188,8 @@ SOUNDS = {
     'lyft': (lyft, 0.5, 50035796294425604555058707755499470, 0),
     'byte': (byte, 0.5, 146385948926936036427538241811954279, 0),
     'dorr': (dorr, 0.6, 150981427773033844111742908997817537211, 0),
+    'hiss-ner': (hiss_ner, 0.55, 93817264501928374650192837465019283, 0),
+    'hiss-upp': (hiss_upp, 0.55, 93817264501928374650192837465019283, 0),
     'uttag': (uttag, 0.7, 213648534849748467815698474654031348087, 0),
     'utgang': (utgang, 0.6, 512624878989399968314772729696774480, 0),
     'klar': (klar, 0.75, 213648534849748467815698474654031348087, 0),

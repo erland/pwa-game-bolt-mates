@@ -11,5 +11,6 @@ import l09 from './09-krymparen.json';
 import l10 from './10-teleporten.json';
 import l11 from './11-sprickorna.json';
 import l12 from './12-blinkljuset.json';
+import l13 from './13-hissen.json';
 
-export const LEVELS = [l01, l02, l03, l04, l05, l06, l07, l08, l09, l10, l11, l12] as LevelData[];
+export const LEVELS = [l01, l02, l03, l04, l05, l06, l07, l08, l09, l10, l11, l12, l13] as LevelData[];

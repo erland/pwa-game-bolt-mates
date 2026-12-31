@@ -177,7 +177,8 @@ final class BoardNode: SKNode {
         for (i, tile) in view.tiles.enumerated() where tile.kind != .void {
             let (x, y) = (i % view.width, i / view.width)
             let above = kind(view, x, y - 1)
-            let isDoor = tile.kind == .door
+            // Doors and elevators animate, so they are kept and told what to do.
+            let isDoor = tile.kind == .door || tile.kind == .elevator
             let key = "\(tile.kind)|\(isDoor ? false : tile.active ?? false)|\(tile.module ?? "")|\(tile.kind == .pit && above == .pit)"
             if tileNodes[i]?.key != key {
                 tileNodes[i]?.node.removeFromParent()
@@ -258,6 +259,12 @@ final class BoardNode: SKNode {
             add(Art.sprite("socket", size: s), to: node, z: 0.1)
         case .button:
             add(Art.sprite("button-\(id)\(active ? "-down" : "")", size: s), to: node, z: 0.1)
+        case .elevator:
+            let elevator = ElevatorNode(id: id, side: s, down: active)
+            add(elevator, to: node, z: 0.1)
+            doorNodes[y * view.width + x] = elevator
+        case .tunnel:
+            add(tunnel(flat: [x - 1, x + 1].contains { [.tunnel, .elevator].contains(kind(view, $0, y)) }), to: node, z: 0.1)
         case .door:
             let upright = kind(view, x, y - 1) == .wall && kind(view, x, y + 1) == .wall
             let door: DoorNode = upright || wallsBeside
@@ -320,6 +327,20 @@ final class BoardNode: SKNode {
             }
         }
         add(bar(s, s * 0.07, Palette.shadow, x: 0, y: s * 0.215), to: node, z: 0.03)
+        if !flat { node.zRotation = -.pi / 2 }
+        return node
+    }
+
+    /// A channel under the wall, open at the top so that whoever is in it can be seen.
+    private func tunnel(flat: Bool) -> SKNode {
+        let s = side
+        let node = SKNode()
+        node.addChild(square(s, Palette.tunnelStone))
+        add(bar(s, s * 0.8, Palette.pit, x: 0, y: 0), to: node, z: 0.01)
+        // Grating across it.
+        for at in [CGFloat(-0.33), 0, 0.33] {
+            add(bar(s * 0.06, s * 0.8, Palette.grating, x: at * s, y: 0), to: node, z: 0.02)
+        }
         if !flat { node.zRotation = -.pi / 2 }
         return node
     }

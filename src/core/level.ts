@@ -11,6 +11,7 @@ import type { Bench, Board, Box, LevelData, Pos, State, Tile } from './types';
  *   'm' shrinking machine   ':' vent   'o' teleport (a pair)
  *   '>' '<' 'v' 'n' laser pointing that way   '3' '4' plate that lights the lasers for robot 1 or 2
  *   '}' '{' 'W' 'M' blinking laser pointing right, left, down or up
+ *   'P' 'Q' 'R' 'S' elevator lowered by button a, b, c or d   'u' tunnel
  *   'a'-'d' button         'A'-'D' door opened by the button with the same letter
  */
 export function parseLevel(data: LevelData): { board: Board; state: State } {
@@ -31,6 +32,8 @@ export function parseLevel(data: LevelData): { board: Board; state: State } {
       else if (c === '*') tile = { kind: 'exit' };
       else if (c >= 'a' && c <= 'd') tile = { kind: 'button', id: c };
       else if (c >= 'A' && c <= 'D') tile = { kind: 'door', id: c.toLowerCase() };
+      else if (c >= 'P' && c <= 'S') tile = { kind: 'elevator', id: 'abcd'['PQRS'.indexOf(c)] };
+      else if (c === 'u') tile = { kind: 'tunnel' };
       else if (c === '1' || c === '2') starts[Number(c) - 1] = { x, y };
       else if (c === '+') tile = { kind: 'socket' };
       else if (c === '=') tile = { kind: 'tube' };

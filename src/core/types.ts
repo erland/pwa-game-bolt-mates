@@ -37,6 +37,10 @@ export type Tile =
   | { kind: 'emitter'; dir: Dir; blinking: boolean }
   | { kind: 'sensor'; robot: number }
   | { kind: 'button'; id: string }
+  /** A lift that goes down to tunnel level while the button with its letter is held. */
+  | { kind: 'elevator'; id: string }
+  /** Runs under the floor, reached only from a lowered elevator. */
+  | { kind: 'tunnel' }
   | { kind: 'door'; id: string };
 
 /** Static part of a level: never changes while playing. */
