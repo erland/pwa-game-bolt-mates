@@ -7,18 +7,20 @@ export interface Step {
 }
 
 const DIRS: Dir[] = ['up', 'down', 'left', 'right'];
-const COMMANDS: Command[] = [...DIRS.map((dir): Command => ({ type: 'move', dir })), { type: 'action' }, { type: 'wait' }];
+const COMMANDS: Command[] = [...DIRS.map((dir): Command => ({ type: 'move', dir })), { type: 'action' }, { type: 'wait' }, { type: 'tick' }];
 
 const key = (s: State): string =>
   s.robots.map((r) => `${r.x},${r.y},${r.dir},${r.module},${r.carried},${r.small}`).join(';') +
   '|' +
-  s.boxes.map((b) => `${b.x},${b.y}${b.cell ? 'c' : ''}${b.glass ? 'g' : ''}`).sort().join(';') +
+  s.boxes.map((b) => `${b.x},${b.y}${b.cell ? 'c' : ''}${b.glass ? 'g' : ''}${b.mirror ?? ''}`).sort().join(';') +
   '|' +
   s.benches.map((b) => b.module).join(';') +
   '|' +
   s.doused.join(',') +
   '|' +
   s.broken.join(',') +
+  '|' +
+  s.frozen.join(',') +
   '|' +
   s.lit;
 

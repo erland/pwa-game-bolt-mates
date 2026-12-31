@@ -6,6 +6,8 @@ final class BoardNode: SKNode {
     private let beamLayer = SKNode()
     private let laserLayer = SKNode()
     private let comingLayer = SKNode()
+    private let lightLayer = SKNode()
+    private var lightNodes: [Int: SKSpriteNode] = [:]
     private var tileNodes: [Int: (key: String, node: SKNode)] = [:]
     private var doorNodes: [Int: DoorNode] = [:]
     private var robotNodes: [RobotNode] = []
@@ -24,6 +26,8 @@ final class BoardNode: SKNode {
         addChild(laserLayer)
         comingLayer.zPosition = 1.1
         addChild(comingLayer)
+        lightLayer.zPosition = 0.8
+        addChild(lightLayer)
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -42,6 +46,8 @@ final class BoardNode: SKNode {
             tileLayer.removeAllChildren()
             tileNodes = [:]
             doorNodes = [:]
+            lightLayer.removeAllChildren()
+            lightNodes = [:]
             (robotNodes + boxNodes).forEach { $0.removeFromParent() }
             robotNodes = view.robots.indices.map { RobotNode(number: $0, side: side) }
             robotNodes.forEach(addChild)
@@ -57,6 +63,7 @@ final class BoardNode: SKNode {
         }
 
         drawTiles(view)
+        drawLight(view)
         drawBeams(view, active: active)
         drawLasers(view)
 
@@ -179,7 +186,7 @@ final class BoardNode: SKNode {
             let above = kind(view, x, y - 1)
             // Doors and elevators animate, so they are kept and told what to do.
             let isDoor = tile.kind == .door || tile.kind == .elevator
-            let key = "\(tile.kind)|\(isDoor ? false : tile.active ?? false)|\(tile.module ?? "")|\(tile.kind == .pit && above == .pit)"
+            let key = "\(tile.kind)|\(tile.frozen ?? false)|\(isDoor ? false : tile.active ?? false)|\(tile.module ?? "")|\(tile.kind == .pit && above == .pit)"
             if tileNodes[i]?.key != key {
                 tileNodes[i]?.node.removeFromParent()
                 let node = SKNode()
@@ -207,6 +214,16 @@ final class BoardNode: SKNode {
             return
         }
 
+        if tile.kind == .hidden {
+            let lit = tile.active ?? false
+            node.addChild(Art.sprite(lit ? "hidden-lit" : "hidden", size: s))
+            return
+        }
+        if tile.kind == .ice, tile.bridge == true {
+            node.addChild(square(s, Palette.pit))
+            add(frost("ice-bridge", new: tile.frozen == true), to: node, z: 0.1)
+            return
+        }
         node.addChild(Art.sprite((x * 7 + y * 3) % 5 == 0 ? "floor-2" : "floor-1", size: s))
         // Walls cast a short shadow onto the floor.
         if kind(view, x, y - 1) == .wall { add(bar(s, s * 0.1, Palette.shadow, x: 0, y: s * 0.45), to: node, z: 0.05) }
@@ -216,12 +233,16 @@ final class BoardNode: SKNode {
         let active = tile.active ?? false
         let wallsBeside = kind(view, x - 1, y) == .wall && kind(view, x + 1, y) == .wall
         switch tile.kind {
-        case .void, .wall, .pit, .floor:
+        case .void, .wall, .pit, .floor, .hidden:
             break
         case .fire:
             add(fire(x: x, y: y), to: node, z: 0.1)
         case .ice:
-            add(Art.sprite("ice", size: s), to: node, z: 0.1)
+            add(frost("ice", new: tile.frozen == true), to: node, z: 0.1)
+        case .belt:
+            add(belt(tile), to: node, z: 0.1)
+        case .receiver:
+            add(Art.sprite("receiver-\(id)\(active ? "-lit" : "")", size: s), to: node, z: 0.1)
         case .crack:
             add(Art.sprite("crack", size: s), to: node, z: 0.1)
         case .vent:
@@ -407,19 +428,13 @@ final class BoardNode: SKNode {
     private func drawLasers(_ view: GameView) {
         comingLayer.removeAllChildren()
         for beam in view.coming {
-            let size = beam.horizontal ? CGSize(width: side, height: side * 0.09) : CGSize(width: side * 0.09, height: side)
-            let node = SKSpriteNode(color: Palette.laser, size: size)
-            node.position = point(GridPoint(x: beam.x, y: beam.y))
-            comingLayer.addChild(node)
+            comingLayer.addChild(light(beam, width: 0.09, color: Palette.laser))
         }
         warnLasers(0)
         laserLayer.removeAllChildren()
         for beam in view.beams {
             for (width, color, z) in [(0.16, Palette.laser, 0.0), (0.05, Palette.laserCore, 0.1)] {
-                let thick = side * width
-                let size = beam.horizontal ? CGSize(width: side, height: thick) : CGSize(width: thick, height: side)
-                let node = SKSpriteNode(color: color, size: size)
-                node.position = point(GridPoint(x: beam.x, y: beam.y))
+                let node = light(beam, width: width, color: color)
                 node.zPosition = z
                 node.run(.repeatForever(.sequence([.fadeAlpha(to: 0.7, duration: 0.2), .fadeAlpha(to: 1, duration: 0.2)])))
                 laserLayer.addChild(node)
@@ -427,7 +442,67 @@ final class BoardNode: SKNode {
         }
     }
 
+    /// One square of light, or half of it where a mirror turns it.
+    private func light(_ beam: Beam, width: CGFloat, color: UIColor) -> SKSpriteNode {
+        let thick = side * width
+        let length = beam.half == nil ? side : side / 2
+        let size = beam.horizontal ? CGSize(width: length, height: thick) : CGSize(width: thick, height: length)
+        let node = SKSpriteNode(color: color, size: size)
+        node.position = point(GridPoint(x: beam.x, y: beam.y))
+        if let delta = beam.half?.delta {
+            node.position.x += CGFloat(delta.x) * side / 4
+            node.position.y -= CGFloat(delta.y) * side / 4
+        }
+        return node
+    }
+
+    /// Warm light on the squares that lanterns reach, fading in and out.
+    private func drawLight(_ view: GameView) {
+        let lit = Set(view.light.map { $0.y * view.width + $0.x })
+        for (i, node) in lightNodes where !lit.contains(i) {
+            node.run(.sequence([.fadeOut(withDuration: 0.25), .removeFromParent()]))
+            lightNodes[i] = nil
+        }
+        for i in lit where lightNodes[i] == nil {
+            let node = square(side, Palette.lanternLight)
+            node.position = point(GridPoint(x: i % view.width, y: i / view.width))
+            node.alpha = 0
+            node.run(.fadeAlpha(to: 0.22, duration: 0.25))
+            lightLayer.addChild(node)
+            lightNodes[i] = node
+        }
+    }
+
+    /// Ice; what the ice beam has just made spreads in with a white flash.
+    private func frost(_ name: String, new: Bool) -> SKNode {
+        let ice = Art.sprite(name, size: side)
+        guard new else { return ice }
+        ice.alpha = 0
+        ice.run(.fadeIn(withDuration: 0.35))
+        let flash = square(side, .white)
+        flash.alpha = 0.6
+        flash.zPosition = 0.1
+        flash.run(.sequence([.fadeOut(withDuration: 0.35), .removeFromParent()]))
+        ice.addChild(flash)
+        return ice
+    }
+
+    /// Chevrons rolling the way the belt goes, while it runs.
+    private func belt(_ tile: Tile) -> SKNode {
+        let node = Art.sprite("belt-0", size: side)
+        if let delta = tile.dir?.delta { node.zRotation = atan2(CGFloat(-delta.y), CGFloat(delta.x)) }
+        if tile.active == true {
+            // Four frames move the pattern half a square, matching a square for every tick.
+            node.run(.repeatForever(.animate(with: (0..<4).map { Art.texture("belt-\($0)") }, timePerFrame: 0.0875)))
+        }
+        return node
+    }
+
     private func draw(_ box: Box, seated: Bool, in node: PieceNode) {
+        if let mirror = box.mirror {
+            drawMirror(leaning: mirror == "/" ? 0 : -.pi / 2, in: node)
+            return
+        }
         let name = box.cell ? (seated ? "cell-lit" : "cell") : box.glass ? "glass" : "crate"
         guard node.name != name else { return }
         node.name = name
@@ -439,6 +514,18 @@ final class BoardNode: SKNode {
             node.addChild(light)
         }
         node.addChild(Art.sprite(name, size: side * (box.cell ? 0.9 : 0.92)))
+    }
+
+    /// The mirror swings round to its new lean.
+    private func drawMirror(leaning angle: CGFloat, in node: PieceNode) {
+        if node.name != "mirror" {
+            node.name = "mirror"
+            node.removeAllChildren()
+            let mirror = Art.sprite("mirror", size: side * 0.92)
+            mirror.zRotation = angle
+            node.addChild(mirror)
+        }
+        node.children.first?.run(.rotate(toAngle: angle, duration: 0.2, shortestUnitArc: true), withKey: "turn")
     }
 
     // MARK: - Shapes

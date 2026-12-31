@@ -1,4 +1,4 @@
-import { comingBeams, crackingRobot, DELTA, destroyed, isBelow, isDoorOpen, isExitOpen, isPressed, kindAt, laserBeams, magnetTarget, tileAt } from '../core/rules';
+import { BELT_MS, type Beam, beltsRun, comingBeams, crackingRobot, DELTA, destroyed, isBelow, isDoorOpen, isExitOpen, isPressed, kindAt, laserBeams, lanternLight, magnetTarget, tileAt } from '../core/rules';
 import type { Session } from '../core/session';
 import type { Pos, Robot } from '../core/types';
 import { sprite } from './sprites';
@@ -32,6 +32,11 @@ export class Renderer {
   /** How far each elevator has gone down, 0 to 1, by tile, and each robot likewise. */
   private elevators = new Map<string, number>();
   private depths: number[] = [];
+  /** How far light and frost have come in on each square, 0 to 1. */
+  private glows = new Map<string, number>();
+  private frosts = new Map<number, number>();
+  /** The way each mirror is drawn leaning, in radians. */
+  private leans: number[] = [];
   private frameTime = 0;
   /** When a robot was destroyed, for the animation of it. */
   private diedAt = 0;
@@ -58,6 +63,9 @@ export class Renderer {
       this.treads = state.robots.map(() => [0, 0]);
       this.doors.clear();
       this.elevators.clear();
+      this.glows.clear();
+      this.frosts.clear();
+      this.leans = [];
       this.depths = state.robots.map((r) => (isBelow(board, state, r) ? 1 : 0));
       this.diedAt = 0;
       this.headings = state.robots.map((r) => HEADINGS[r.dir]);
@@ -111,6 +119,16 @@ export class Renderer {
         }
         const kind = kindAt(board, state, { x, y });
         if (kind === 'wall') continue;
+        const index = y * board.width + x;
+        if (tile.kind === 'hidden' && !state.frozen.includes(index)) {
+          this.image(kind === 'floor' ? 'hidden-lit' : 'hidden', px, py, s);
+          continue;
+        }
+        if (kind === 'ice' && (tile.kind === 'pit' || tile.kind === 'hidden' || state.broken.includes(index))) {
+          this.rect(px, py, s, s, '#1a0d08');
+          this.frost(index, 'ice-bridge', px, py, s);
+          continue;
+        }
         if (kind === 'tunnel') {
           this.tunnel(board, x, y, s);
           continue;
@@ -130,7 +148,14 @@ export class Renderer {
         if (kind === 'fire') {
           this.fire(x, y, s, now);
         } else if (kind === 'ice') {
-          this.image('ice', px, py, s);
+          if (state.frozen.includes(index)) this.frost(index, 'ice', px, py, s);
+          else this.image('ice', px, py, s);
+        } else if (tile.kind === 'belt') {
+          const frame = beltsRun(board, state) ? Math.floor((now / BELT_MS) * 8) % 4 : 0;
+          this.turned(`belt-${frame}`, mid.x, mid.y, s, Math.atan2(DELTA[tile.dir].y, DELTA[tile.dir].x));
+        } else if (tile.kind === 'receiver') {
+          const lit = laserBeams(board, state).some((b) => b.x === x && b.y === y);
+          this.image(`receiver-${tile.id}${lit ? '-lit' : ''}`, px, py, s);
         } else if (kind === 'crack') {
           this.image('crack', px, py, s);
         } else if (kind === 'vent') {
@@ -193,22 +218,20 @@ export class Renderer {
       ctx.setLineDash([]);
     });
 
+    for (const i of this.frosts.keys()) if (!state.frozen.includes(i)) this.frosts.delete(i);
+    this.lantern(board, state, s);
+
     // A faint line shows where a blinking laser will shine, flickering just before it does.
     const flicker = warning > 0 && Math.floor(now / 90) % 2 === 0;
     for (const beam of comingBeams(board, state)) {
-      const thick = s * (flicker ? 0.09 : 0.04);
-      const color = `rgba(255, 59, 59, ${flicker ? 0.75 : 0.25})`;
-      if (beam.horizontal) this.rect(beam.x * s, (beam.y + 0.5) * s - thick / 2, s, thick, color);
-      else this.rect((beam.x + 0.5) * s - thick / 2, beam.y * s, thick, s, color);
+      this.beam(beam, s, s * (flicker ? 0.09 : 0.04), `rgba(255, 59, 59, ${flicker ? 0.75 : 0.25})`);
     }
 
     // A red beam with a hot core.
     for (const beam of laserBeams(board, state)) {
-      for (const [width, color] of [[0.16 + Math.sin(now / 60) * 0.025, 'rgba(255, 59, 59, 0.75)'], [0.05, '#ffe3e3']] as const) {
-        const thick = s * width;
-        if (beam.horizontal) this.rect(beam.x * s, (beam.y + 0.5) * s - thick / 2, s, thick, color);
-        else this.rect((beam.x + 0.5) * s - thick / 2, beam.y * s, thick, s, color);
-      }
+      if (tileAt(board, beam).kind === 'receiver') continue;
+      this.beam(beam, s, s * (0.16 + Math.sin(now / 60) * 0.025), 'rgba(255, 59, 59, 0.75)');
+      this.beam(beam, s, s * 0.05, '#ffe3e3');
     }
 
     // A crate burnt up in a fire takes its drawn position with it.
@@ -220,6 +243,12 @@ export class Renderer {
         const seated = tileAt(board, state.boxes[i]).kind === 'socket';
         if (seated) this.glow((box.x + 0.5) * s, (box.y + 0.5) * s, s * 0.7, '180, 255, 120', 0.3 + Math.sin(now / 250) * 0.12);
         this.image(seated ? 'cell-lit' : 'cell', px + s * 0.05, py, s * 0.9);
+      } else if (state.boxes[i].mirror) {
+        // It swings round to its new lean.
+        const goal = state.boxes[i].mirror === '/' ? 0 : Math.PI / 2;
+        const from = this.leans[i] ?? goal;
+        const lean = (this.leans[i] = from + Math.sign(goal - from) * Math.min(Math.abs(goal - from), this.frameTime / 120));
+        this.turned('mirror', px + s / 2, py + s / 2, s * 0.92, lean);
       } else if (state.boxes[i].glass) {
         this.image('glass', px + s * 0.04, py + s * 0.03, s * 0.92);
       } else {
@@ -432,6 +461,44 @@ export class Renderer {
       p.x += Math.max(-max, Math.min(max, t.x - p.x));
       p.y += Math.max(-max, Math.min(max, t.y - p.y));
     });
+  }
+
+  private beam(beam: Beam, s: number, thick: number, color: string): void {
+    const [cx, cy] = [(beam.x + 0.5) * s, (beam.y + 0.5) * s];
+    if (beam.half) {
+      // From the middle of a mirror square to one of its sides.
+      const d = DELTA[beam.half];
+      const [ex, ey] = [cx + (d.x * s) / 2, cy + (d.y * s) / 2];
+      this.rect(Math.min(cx, ex) - (d.x ? 0 : thick / 2), Math.min(cy, ey) - (d.y ? 0 : thick / 2), d.x ? s / 2 : thick, d.y ? s / 2 : thick, color);
+    } else if (beam.horizontal) this.rect(beam.x * s, cy - thick / 2, s, thick, color);
+    else this.rect(cx - thick / 2, beam.y * s, thick, s, color);
+  }
+
+  /** Warm light on the squares that lanterns reach, fading in and out. */
+  private lantern(board: Session['board'], state: Session['state'], s: number): void {
+    const lit = new Set(lanternLight(board, state).map((p) => `${p.x},${p.y}`));
+    for (const key of new Set([...lit, ...this.glows.keys()])) {
+      const from = this.glows.get(key) ?? 0;
+      const to = lit.has(key) ? 1 : 0;
+      const level = from + Math.sign(to - from) * Math.min(Math.abs(to - from), this.frameTime / 250);
+      if (level <= 0) {
+        this.glows.delete(key);
+        continue;
+      }
+      this.glows.set(key, level);
+      const [x, y] = key.split(',').map(Number);
+      this.rect(x * s, y * s, s, s, `rgba(255, 212, 92, ${level * 0.22})`);
+    }
+  }
+
+  /** Ice spreading over a square that has just been frozen, with a white flash. */
+  private frost(index: number, name: string, px: number, py: number, s: number): void {
+    const level = Math.min(1, (this.frosts.get(index) ?? 0) + this.frameTime / 350);
+    this.frosts.set(index, level);
+    this.ctx.globalAlpha = level;
+    this.image(name, px, py, s);
+    this.ctx.globalAlpha = 1;
+    if (level < 1) this.rect(px, py, s, s, `rgba(255, 255, 255, ${(1 - level) * 0.6})`);
   }
 
   private elevator(id: string, key: string, px: number, py: number, s: number, down: boolean): void {

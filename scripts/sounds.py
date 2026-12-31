@@ -144,6 +144,24 @@ def elevator(f0, f1):   # a motor winding, the chain ticking past, and a stop
 def hiss_ner(): return elevator(190, 85)
 def hiss_upp(): return elevator(85, 190)
 
+def spegel():  # a ratchet turning a glass plate, and a small chime
+    d = 0.45
+    ticks = [(i*.045, decay(noise(.02, 1500, 6000), .004), .6) for i in range(4)]
+    return mix(ticks + [(.2, bell(1318.5, .25, .06), .4)], d)
+def rullband():    # a motor starting up and rollers clattering
+    d = 0.8
+    motor = sweep(.75, 45, 110, 'soft')*env(int(SR*.75), .15, .2)
+    rollers = [(.1+i*.085, decay(noise(.03, 400, 2500), .007), .5) for i in range(8)]
+    return mix([(0, motor, .5)] + rollers, d)
+def lykta():   # a soft shimmer, rising
+    d = 0.6
+    return mix([(i*.07, bell(f, .4, .1), .3) for i, f in enumerate((784.0, 987.8, 1174.7, 1568.0))], d)
+def frys():    # a cold rush and ice crackling into place
+    d = 0.9
+    rush = noise(.5, 2500, 9000)*env(int(SR*.5), .05, .35)
+    snaps = crackle(.7, 45, 12, 2500, 7500, .004)
+    return mix([(0, rush, .35), (.1, snaps, .7), (.55, bell(2093.0, .35, .09), .25)], d)
+
 def kolv():    # the piston: a hiss of pressure and a hard punch
     d = 0.4
     hiss = noise(.12, 1500, 6000)*env(int(SR*.12), .08, .02)
@@ -190,6 +208,10 @@ SOUNDS = {
     'dorr': (dorr, 0.6, 150981427773033844111742908997817537211, 0),
     'hiss-ner': (hiss_ner, 0.55, 93817264501928374650192837465019283, 0),
     'hiss-upp': (hiss_upp, 0.55, 93817264501928374650192837465019283, 0),
+    'spegel': (spegel, 0.5, 71263549817263540918273645, 0),
+    'band': (rullband, 0.5, 81726354091827364509182736, 0),
+    'lykta': (lykta, 0.4, 19283746509182736450918273, 0),
+    'frys': (frys, 0.6, 56473829105647382910564738, 0),
     'uttag': (uttag, 0.7, 213648534849748467815698474654031348087, 0),
     'utgang': (utgang, 0.6, 512624878989399968314772729696774480, 0),
     'klar': (klar, 0.75, 213648534849748467815698474654031348087, 0),

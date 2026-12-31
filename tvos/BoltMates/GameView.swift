@@ -12,6 +12,10 @@ struct GameView: Decodable {
     let boxes: [Box]
     /// Tiles that laser light reaches right now.
     let beams: [Beam]
+    /// Squares that lanterns light.
+    let light: [GridPoint]
+    /// The time between two steps of the belts, in seconds, or 0 when none are running.
+    let beltTime: Double
     /// Where the blinking lasers that are off now will shine.
     let coming: [Beam]
     let lit: Bool
@@ -46,10 +50,13 @@ struct Tile: Decodable {
     let blinking: Bool?
     /// The robot that a laser plate reacts to.
     let robot: Int?
+    /// Ice that the ice beam made, and whether it spans a gap.
+    let frozen: Bool?
+    let bridge: Bool?
 
     enum Kind: String, Decodable {
         case void, wall, floor, pit, exit, socket, tube, hurdle, bench, button, door
-        case elevator, tunnel
+        case elevator, tunnel, belt, receiver, hidden
         case fire, ice, crack, vent, shrinker, teleport, emitter, sensor
     }
 }
@@ -69,6 +76,8 @@ struct Beam: Decodable {
     let x: Int
     let y: Int
     let horizontal: Bool
+    /// On a mirror square the light only goes from the middle to this side.
+    let half: Direction?
 }
 
 /// A crate, or a power cell.
@@ -77,6 +86,8 @@ struct Box: Decodable {
     let y: Int
     let cell: Bool
     let glass: Bool
+    /// "/" or "\\" for a crate carrying a mirror.
+    let mirror: String?
 
     var position: GridPoint { GridPoint(x: x, y: y) }
 }

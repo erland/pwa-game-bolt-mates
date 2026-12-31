@@ -23,7 +23,8 @@ const boxAt = (state: State, p: Pos): number => state.boxes.findIndex((b) => sam
 const robotAt = (state: State, p: Pos): number => state.robots.findIndex((r) => same(r, p));
 const occupied = (state: State, p: Pos): boolean => boxAt(state, p) >= 0 || robotAt(state, p) >= 0;
 
-export function isPressed(board: Board, state: State, id: string): boolean {
+/** Is something standing on a button with this letter? Light goes by this alone, see `trace`. */
+function isHeld(board: Board, state: State, id: string): boolean {
   const onButton = (p: Pos) => {
     const t = tileAt(board, p);
     return t.kind === 'button' && t.id === id;
@@ -34,6 +35,16 @@ export function isPressed(board: Board, state: State, id: string): boolean {
     return id === 'd' && t.kind === 'sensor' && t.robot === i;
   };
   return state.robots.some(onButton) || state.boxes.some(onButton) || state.robots.some(onPlate);
+}
+
+/** A button counts as pressed when held, or when laser light reaches its receiver. */
+export function isPressed(board: Board, state: State, id: string): boolean {
+  if (isHeld(board, state, id)) return true;
+  if (!board.tiles.some((t) => t.kind === 'receiver' && t.id === id)) return false;
+  return laserBeams(board, state).some((b) => {
+    const t = tileAt(board, b);
+    return t.kind === 'receiver' && t.id === id;
+  });
 }
 
 /** A door also stays open while something stands in it, so nothing gets crushed. */
@@ -58,14 +69,36 @@ const level = (board: Board, state: State, a: Pos, b: Pos): boolean => isBelow(b
 /** The kind of a tile as it is now: a smothered fire is floor and a broken floor is a pit. */
 export function kindAt(board: Board, state: State, p: Pos): Tile['kind'] {
   const kind = tileAt(board, p).kind;
+  if (state.frozen.includes(indexOf(board, p))) return kind === 'fire' ? 'floor' : 'ice';
+  if (kind === 'hidden') return occupied(state, p) || lanternLight(board, state).some((q) => same(p, q)) ? 'floor' : 'pit';
   if (kind === 'fire' && state.doused.includes(indexOf(board, p))) return 'floor';
   if (kind === 'crack' && state.broken.includes(indexOf(board, p))) return 'pit';
   return kind;
 }
 
+/**
+ * The squares that lanterns light: straight ahead of each, until a wall, a closed door or a box.
+ * Like laser light, it sees only doors that are held open, not ones opened by light.
+ */
+export function lanternLight(board: Board, state: State): Pos[] {
+  const lit: Pos[] = [];
+  state.robots.forEach((robot) => {
+    if (robot.module !== 'lantern' || robot.carried || robot.small || isBelow(board, state, robot)) return;
+    for (let d = 1; ; d++) {
+      const p = step(robot, robot.dir, d);
+      const t = tileAt(board, p);
+      if (t.kind === 'wall' || t.kind === 'void' || t.kind === 'emitter' || t.kind === 'receiver') break;
+      if (t.kind === 'door' && !isHeld(board, state, t.id) && !occupied(state, p)) break;
+      lit.push(p);
+      if (boxAt(state, p) >= 0) break;
+    }
+  });
+  return lit;
+}
+
 const GROUND = new Set<Tile['kind']>([
   'floor', 'exit', 'button', 'socket', 'bench', 'fire', 'ice', 'crack', 'shrinker', 'teleport', 'sensor',
-  'elevator', 'tunnel',
+  'elevator', 'tunnel', 'belt',
 ]);
 
 /** Can a robot of this size be on this tile, ignoring other robots and boxes? Fire lets it in. */
@@ -278,7 +311,39 @@ function swap(state: State, i: number, bench: number): State {
 /** Is there anything for this robot's "Använd" button to do, here and now? */
 export function canUse(board: Board, state: State, i: number): boolean {
   const robot = state.robots[i];
-  return !robot.carried && !robot.small && !isBelow(board, state, robot) && (robot.module !== 'none' || benchAt(state, robot) >= 0);
+  if (robot.carried || robot.small || isBelow(board, state, robot)) return false;
+  // The lantern is always on.
+  return (robot.module !== 'none' && robot.module !== 'lantern') || benchAt(state, robot) >= 0 || mirrorAhead(state, i) >= 0;
+}
+
+/** The mirror right in front of a robot, which "Använd" turns. */
+function mirrorAhead(state: State, i: number): number {
+  const at = step(state.robots[i], state.robots[i].dir);
+  return state.boxes.findIndex((b) => b.mirror && same(b, at));
+}
+
+function turnMirror(state: State, box: number): State {
+  const boxes = state.boxes.slice();
+  boxes[box] = { ...boxes[box], mirror: boxes[box].mirror === '/' ? '\\' : '/' };
+  return { ...state, boxes };
+}
+
+/** How many squares ahead the ice beam reaches. */
+export const ICE_RANGE = 3;
+
+const FREEZABLE = new Set<Tile['kind']>(['floor', 'pit', 'crack', 'fire', 'hidden']);
+
+/** Freeze the floor, and any gaps in it, straight ahead. Frozen pits are bridges. */
+function freeze(board: Board, state: State, i: number): State {
+  const robot = state.robots[i];
+  const frozen = state.frozen.slice();
+  for (let d = 1; d <= ICE_RANGE; d++) {
+    const p = step(robot, robot.dir, d);
+    if (occupied(state, p) || !FREEZABLE.has(tileAt(board, p).kind)) break;
+    const n = indexOf(board, p);
+    if (!frozen.includes(n)) frozen.push(n);
+  }
+  return frozen.length === state.frozen.length ? state : { ...state, frozen: frozen.sort((a, b) => a - b) };
 }
 
 function use(board: Board, state: State, i: number): State {
@@ -289,6 +354,8 @@ function use(board: Board, state: State, i: number): State {
   if (state.robots[1 - i].carried) return lift(board, state, i);
   const bench = benchAt(state, robot);
   if (bench >= 0) return swap(state, i, bench);
+  const mirror = mirrorAhead(state, i);
+  if (mirror >= 0) return turnMirror(state, mirror);
 
   switch (robot.module) {
     case 'magnet':
@@ -297,27 +364,55 @@ function use(board: Board, state: State, i: number): State {
       return punch(board, state, i);
     case 'lift':
       return lift(board, state, i);
+    case 'ice':
+      return freeze(board, state, i);
+    case 'lantern':
     case 'none':
       return state;
   }
 }
 
-type Beam = Pos & { horizontal: boolean };
+/** One square of light. `half` is for a mirror square, lit from its middle towards one side only. */
+export type Beam = Pos & { horizontal: boolean; half?: Dir };
 
-/** The light from every emitter that `on` picks out. */
+const BOUNCE: Record<'/' | '\\', Record<Dir, Dir>> = {
+  '/': { right: 'up', left: 'down', up: 'right', down: 'left' },
+  '\\': { right: 'down', left: 'up', up: 'left', down: 'right' },
+};
+const BACK: Record<Dir, Dir> = { up: 'down', down: 'up', left: 'right', right: 'left' };
+const flat = (dir: Dir): boolean => dir === 'left' || dir === 'right';
+
+/** The light from every emitter that `on` picks out. A receiver is included as the last square. */
 function trace(board: Board, state: State, on: (blinking: boolean) => boolean): Beam[] {
   const beams: Beam[] = [];
   board.tiles.forEach((tile, i) => {
     if (tile.kind !== 'emitter' || !on(tile.blinking)) return;
-    let p = step({ x: i % board.width, y: Math.floor(i / board.width) }, tile.dir);
+    let dir = tile.dir;
+    let p = step({ x: i % board.width, y: Math.floor(i / board.width) }, dir);
+    // Mirrors can send light round in a ring.
+    const seen = new Set<string>();
     for (;;) {
-      const kind = kindAt(board, state, p);
+      const raw = tileAt(board, p);
       const box = boxAt(state, p);
-      if (kind === 'wall' || kind === 'void' || kind === 'emitter' || kind === 'tunnel') return;
-      if (kind === 'door' && !isDoorOpen(board, state, p)) return;
-      if (box >= 0 && !state.boxes[box].glass) return;
-      beams.push({ ...p, horizontal: tile.dir === 'left' || tile.dir === 'right' });
-      p = step(p, tile.dir);
+      if (raw.kind === 'wall' || raw.kind === 'void' || raw.kind === 'emitter' || raw.kind === 'tunnel') return;
+      if (raw.kind === 'receiver') {
+        beams.push({ ...p, horizontal: flat(dir) });
+        return;
+      }
+      if (raw.kind === 'door' && !isHeld(board, state, raw.id) && !occupied(state, p)) return;
+      const mirror = box >= 0 ? state.boxes[box].mirror : undefined;
+      if (mirror) {
+        const key = `${p.x},${p.y},${dir}`;
+        if (seen.has(key)) return;
+        seen.add(key);
+        const out = BOUNCE[mirror][dir];
+        beams.push({ ...p, horizontal: flat(dir), half: BACK[dir] }, { ...p, horizontal: flat(out), half: out });
+        dir = out;
+      } else {
+        if (box >= 0 && !state.boxes[box].glass) return;
+        beams.push({ ...p, horizontal: flat(dir) });
+      }
+      p = step(p, dir);
     }
   });
   return beams;
@@ -351,6 +446,62 @@ export function blinkTime(board: Board, state: State): number {
   return state.lit ? BLINK_ON_MS : BLINK_OFF_MS;
 }
 
+/** How often a running belt moves things along. */
+export const BELT_MS = 700;
+
+export function beltsRun(board: Board, state: State): boolean {
+  return !board.beltButton || isPressed(board, state, board.beltButton);
+}
+
+/** The time between two ticks, or 0 when there are no belts running. */
+export function beltTime(board: Board, state: State): number {
+  return board.tiles.some((t) => t.kind === 'belt') && beltsRun(board, state) ? BELT_MS : 0;
+}
+
+/**
+ * Move everything on the belts one square, if the next one is free. Things queuing up behind each
+ * other all move. Returns the same object when nothing could.
+ */
+function tick(board: Board, state: State): State {
+  if (!beltTime(board, state)) return state;
+  const beltUnder = (p: Pos) => {
+    const t = tileAt(board, p);
+    return t.kind === 'belt' ? t.dir : null;
+  };
+  // Who is on a belt is settled before anything moves, so nothing is moved twice.
+  const waiting: { robot?: number; box?: number; from: Pos }[] = [
+    ...state.robots.flatMap((r, i) => (!r.carried && beltUnder(r) ? [{ robot: i, from: { x: r.x, y: r.y } }] : [])),
+    ...state.boxes.flatMap((b, i) => (beltUnder(b) ? [{ box: i, from: { x: b.x, y: b.y } }] : [])),
+  ];
+  let next = state;
+  for (let moved = true; moved && !next.lost; ) {
+    moved = false;
+    for (let n = 0; n < waiting.length && !next.lost; n++) {
+      const { robot, box, from } = waiting[n];
+      const dir = beltUnder(from)!;
+      const to = step(from, dir);
+      if (robot !== undefined) {
+        const r = next.robots[robot];
+        if (!free(board, next, to, r.small) || !level(board, next, from, to)) continue;
+        next = walk(board, next, robot, dir);
+        next = withRobot(next, robot, { ...next.robots[robot], dir: r.dir });
+        const rider = next.robots[1 - robot];
+        if (rider.carried) next = withRobot(next, 1 - robot, { ...rider, x: next.robots[robot].x, y: next.robots[robot].y });
+      } else {
+        const at = next.boxes[box!];
+        if (!freeForBox(board, next, to, at)) continue;
+        const count = next.boxes.length;
+        next = sendBox(board, next, box!, dir, false);
+        // A crate that burnt up shifts the ones after it.
+        if (next.boxes.length < count) for (const w of waiting) if (w.box !== undefined && w.box > box!) w.box--;
+      }
+      waiting.splice(n--, 1);
+      moved = true;
+    }
+  }
+  return next;
+}
+
 /** A robot that laser light falls on is destroyed. */
 function burn(board: Board, state: State): State {
   // Light passes over a lowered elevator without reaching whoever is down there.
@@ -374,7 +525,10 @@ export function destroyed(board: Board, state: State): number[] {
 export function apply(board: Board, state: State, robot: number, command: Command): State {
   if (state.lost) return state;
   if (command.type === 'wait') return blinkTime(board, state) ? burn(board, { ...state, lit: !state.lit }) : state;
-  const next = command.type === 'move' ? move(board, state, robot, command.dir) : use(board, state, robot);
+  const next =
+    command.type === 'tick' ? tick(board, state)
+    : command.type === 'move' ? move(board, state, robot, command.dir)
+    : use(board, state, robot);
   return next === state || next.lost ? next : burn(board, next);
 }
 

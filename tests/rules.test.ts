@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BLINK_OFF_MS, BLINK_ON_MS, blinkTime, comingBeams, crackingRobot, destroyed, isBelow, isExitOpen, laserBeams } from '../src/core/rules';
+import { BLINK_OFF_MS, BLINK_ON_MS, blinkTime, comingBeams, crackingRobot, destroyed, isBelow, isExitOpen, isPressed, kindAt, laserBeams } from '../src/core/rules';
 import { Session } from '../src/core/session';
 import type { LevelData, Module } from '../src/core/types';
 
@@ -383,5 +383,63 @@ describe('elevators and tunnels', () => {
     const box = new Session(level(['1$P2']));
     box.command(0, right);
     expect(box.state.boxes[0].x).toBe(1);
+  });
+});
+
+describe('mirrors', () => {
+  it('are turned by Använd and bend the light into a receiver that works as a button', () => {
+    // The plate lights the laser; the mirror sends it up to the receiver for door A.
+    const s = new Session(level(['...Y.', '>3.\\.', '..212', 'A....']));
+    s.state = { ...s.state, robots: [{ ...s.state.robots[0], x: 1, y: 1 }, { ...s.state.robots[1], x: 3, y: 2, dir: 'up' }] };
+    expect(isPressed(s.board, s.state, 'a')).toBe(false);
+    s.command(1, action);
+    expect(s.state.boxes[0].mirror).toBe('/');
+    expect(s.sounds).toContain('spegel');
+    expect(isPressed(s.board, s.state, 'a')).toBe(true);
+  });
+});
+
+describe('conveyor belts', () => {
+  const tick = { type: 'tick' } as const;
+
+  it('move everything on them a square, queues and all', () => {
+    const s = new Session(level(['.))).', '1...2']));
+    s.state = { ...s.state, robots: [{ ...s.state.robots[0], x: 1, y: 0 }, { ...s.state.robots[1], x: 2, y: 0 }] };
+    s.command(0, tick);
+    expect(s.state.robots.map((r) => r.x)).toEqual([2, 3]);
+  });
+
+  it('stand still until their button is held', () => {
+    const s = new Session({ ...level(['1a$))', '2....']), belts: 'a' });
+    s.state = { ...s.state, boxes: [{ ...s.state.boxes[0], x: 3 }] };
+    expect(s.command(0, tick)).toBe(false);
+    s.command(0, right);
+    expect(s.sounds).toContain('band');
+    expect(s.command(0, tick)).toBe(true);
+    expect(s.state.boxes[0].x).toBe(4);
+  });
+});
+
+describe('lantern', () => {
+  it('makes hidden floor solid, also under whoever stands there when the light leaves', () => {
+    const s = new Session(level(['1.??.', '.2...'], 'lantern'));
+    expect(kindAt(s.board, s.state, { x: 2, y: 0 })).toBe('floor');
+    s.command(0, right);
+    s.command(0, right);
+    expect(s.state.robots[0].x).toBe(2);
+    s.command(0, { type: 'move', dir: 'up' }); // turns away
+    expect(kindAt(s.board, s.state, { x: 2, y: 0 })).toBe('floor');
+    expect(kindAt(s.board, s.state, { x: 3, y: 0 })).toBe('pit');
+  });
+});
+
+describe('ice beam', () => {
+  it('freezes three squares ahead into a bridge to slide over', () => {
+    const s = new Session(level(['1~~~..', '2.....'], 'ice'));
+    s.command(0, action);
+    expect(s.state.frozen).toEqual([1, 2, 3]);
+    expect(s.sounds).toContain('frys');
+    s.command(0, right);
+    expect(s.state.robots[0].x).toBe(4);
   });
 });

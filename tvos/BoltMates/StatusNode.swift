@@ -44,6 +44,8 @@ final class StatusNode: SKNode {
         case "magnet": return "Magnet: drar lådor"
         case "piston": return "Kolv: skjuter iväg lådor"
         case "lift": return "Lyft: bär kollegan"
+        case "lantern": return "Lykta: lyser fram golv"
+        case "ice": return "Isstråle: fryser golv"
         default: return "Ingen modul"
         }
     }

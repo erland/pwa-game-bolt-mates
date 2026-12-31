@@ -22,6 +22,8 @@ final class GameScene: SKScene {
     private var lastUpdate: TimeInterval = 0
     /// How long the blinking lasers have been as they are.
     private var blinked: TimeInterval = 0
+    /// How long since the belts last moved.
+    private var rolled: TimeInterval = 0
     /// How long a robot has been destroyed for.
     private var deadFor: TimeInterval = 0
 
@@ -76,6 +78,7 @@ final class GameScene: SKScene {
         guard game != nil else { return }
         mourn(elapsed)
         pulse(elapsed)
+        convey(elapsed)
         if game.cracking != crack.at {
             crack = (game.cracking, 0)
             sounds.stop("spricka")
@@ -117,10 +120,28 @@ final class GameScene: SKScene {
         board.warnLasers(game.lit ? 0 : max(0, 1 - left / game.blinkWarn))
     }
 
+    /// Runs the conveyor belts, which wait in menus too.
+    private func convey(_ elapsed: TimeInterval) {
+        // A belt that has just started moves after a full interval.
+        guard game.beltTime > 0 else {
+            rolled = 0
+            return
+        }
+        guard menu == nil, game.lost == nil, !game.solved else { return }
+        rolled += elapsed
+        guard rolled >= game.beltTime else { return }
+        rolled = 0
+        game = core.tick()
+        sounds.play(game.sounds)
+        refresh()
+        showOutcome()
+    }
+
     private func restartLevel() {
         sounds.stopAll()
         game = core.restart()
         blinked = 0
+        rolled = 0
     }
 
     /// Shows the lost screen once the robot's end has played out.
@@ -143,6 +164,7 @@ final class GameScene: SKScene {
         sounds.stopAll()
         game = core.load(level: level)
         blinked = 0
+        rolled = 0
         UserDefaults.standard.set(game.index, forKey: "level")
         UserDefaults.standard.set(true, forKey: "started")
         active = 0
@@ -207,7 +229,7 @@ final class GameScene: SKScene {
     private func handleInMenu(_ menu: MenuNode, _ action: InputAction) {
         switch action {
         case let .direction(_, direction):
-            menu.moveFocus(direction == .up || direction == .left ? -1 : 1)
+            menu.moveFocus(direction)
         case .use:
             menu.choose()
         case .menu, .back:

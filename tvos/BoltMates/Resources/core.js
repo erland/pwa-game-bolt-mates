@@ -31,7 +31,8 @@ var BoltMates = (function(exports) {
 	var boxAt = (state, p) => state.boxes.findIndex((b) => same(b, p));
 	var robotAt = (state, p) => state.robots.findIndex((r) => same(r, p));
 	var occupied = (state, p) => boxAt(state, p) >= 0 || robotAt(state, p) >= 0;
-	function isPressed(board, state, id) {
+	/** Is something standing on a button with this letter? Light goes by this alone, see `trace`. */
+	function isHeld(board, state, id) {
 		const onButton = (p) => {
 			const t = tileAt(board, p);
 			return t.kind === "button" && t.id === id;
@@ -41,6 +42,15 @@ var BoltMates = (function(exports) {
 			return id === "d" && t.kind === "sensor" && t.robot === i;
 		};
 		return state.robots.some(onButton) || state.boxes.some(onButton) || state.robots.some(onPlate);
+	}
+	/** A button counts as pressed when held, or when laser light reaches its receiver. */
+	function isPressed(board, state, id) {
+		if (isHeld(board, state, id)) return true;
+		if (!board.tiles.some((t) => t.kind === "receiver" && t.id === id)) return false;
+		return laserBeams(board, state).some((b) => {
+			const t = tileAt(board, b);
+			return t.kind === "receiver" && t.id === id;
+		});
 	}
 	/** A door also stays open while something stands in it, so nothing gets crushed. */
 	function isDoorOpen(board, state, p) {
@@ -60,9 +70,30 @@ var BoltMates = (function(exports) {
 	/** The kind of a tile as it is now: a smothered fire is floor and a broken floor is a pit. */
 	function kindAt(board, state, p) {
 		const kind = tileAt(board, p).kind;
+		if (state.frozen.includes(indexOf(board, p))) return kind === "fire" ? "floor" : "ice";
+		if (kind === "hidden") return occupied(state, p) || lanternLight(board, state).some((q) => same(p, q)) ? "floor" : "pit";
 		if (kind === "fire" && state.doused.includes(indexOf(board, p))) return "floor";
 		if (kind === "crack" && state.broken.includes(indexOf(board, p))) return "pit";
 		return kind;
+	}
+	/**
+	* The squares that lanterns light: straight ahead of each, until a wall, a closed door or a box.
+	* Like laser light, it sees only doors that are held open, not ones opened by light.
+	*/
+	function lanternLight(board, state) {
+		const lit = [];
+		state.robots.forEach((robot) => {
+			if (robot.module !== "lantern" || robot.carried || robot.small || isBelow(board, state, robot)) return;
+			for (let d = 1;; d++) {
+				const p = step(robot, robot.dir, d);
+				const t = tileAt(board, p);
+				if (t.kind === "wall" || t.kind === "void" || t.kind === "emitter" || t.kind === "receiver") break;
+				if (t.kind === "door" && !isHeld(board, state, t.id) && !occupied(state, p)) break;
+				lit.push(p);
+				if (boxAt(state, p) >= 0) break;
+			}
+		});
+		return lit;
 	}
 	var GROUND = /* @__PURE__ */ new Set([
 		"floor",
@@ -77,7 +108,8 @@ var BoltMates = (function(exports) {
 		"teleport",
 		"sensor",
 		"elevator",
-		"tunnel"
+		"tunnel",
+		"belt"
 	]);
 	/** Can a robot of this size be on this tile, ignoring other robots and boxes? Fire lets it in. */
 	function walkable(board, state, p, small = false) {
@@ -346,39 +378,129 @@ var BoltMates = (function(exports) {
 			benches
 		};
 	}
+	/** The mirror right in front of a robot, which "Använd" turns. */
+	function mirrorAhead(state, i) {
+		const at = step(state.robots[i], state.robots[i].dir);
+		return state.boxes.findIndex((b) => b.mirror && same(b, at));
+	}
+	function turnMirror(state, box) {
+		const boxes = state.boxes.slice();
+		boxes[box] = {
+			...boxes[box],
+			mirror: boxes[box].mirror === "/" ? "\\" : "/"
+		};
+		return {
+			...state,
+			boxes
+		};
+	}
+	var FREEZABLE = /* @__PURE__ */ new Set([
+		"floor",
+		"pit",
+		"crack",
+		"fire",
+		"hidden"
+	]);
+	/** Freeze the floor, and any gaps in it, straight ahead. Frozen pits are bridges. */
+	function freeze(board, state, i) {
+		const robot = state.robots[i];
+		const frozen = state.frozen.slice();
+		for (let d = 1; d <= 3; d++) {
+			const p = step(robot, robot.dir, d);
+			if (occupied(state, p) || !FREEZABLE.has(tileAt(board, p).kind)) break;
+			const n = indexOf(board, p);
+			if (!frozen.includes(n)) frozen.push(n);
+		}
+		return frozen.length === state.frozen.length ? state : {
+			...state,
+			frozen: frozen.sort((a, b) => a - b)
+		};
+	}
 	function use(board, state, i) {
 		const robot = state.robots[i];
 		if (robot.carried || robot.small || isBelow(board, state, robot)) return state;
 		if (state.robots[1 - i].carried) return lift(board, state, i);
 		const bench = benchAt(state, robot);
 		if (bench >= 0) return swap(state, i, bench);
+		const mirror = mirrorAhead(state, i);
+		if (mirror >= 0) return turnMirror(state, mirror);
 		switch (robot.module) {
 			case "magnet": return pull(board, state, i);
 			case "piston": return punch(board, state, i);
 			case "lift": return lift(board, state, i);
+			case "ice": return freeze(board, state, i);
+			case "lantern":
 			case "none": return state;
 		}
 	}
-	/** The light from every emitter that `on` picks out. */
+	var BOUNCE = {
+		"/": {
+			right: "up",
+			left: "down",
+			up: "right",
+			down: "left"
+		},
+		"\\": {
+			right: "down",
+			left: "up",
+			up: "left",
+			down: "right"
+		}
+	};
+	var BACK = {
+		up: "down",
+		down: "up",
+		left: "right",
+		right: "left"
+	};
+	var flat = (dir) => dir === "left" || dir === "right";
+	/** The light from every emitter that `on` picks out. A receiver is included as the last square. */
 	function trace(board, state, on) {
 		const beams = [];
 		board.tiles.forEach((tile, i) => {
 			if (tile.kind !== "emitter" || !on(tile.blinking)) return;
+			let dir = tile.dir;
 			let p = step({
 				x: i % board.width,
 				y: Math.floor(i / board.width)
-			}, tile.dir);
+			}, dir);
+			const seen = /* @__PURE__ */ new Set();
 			for (;;) {
-				const kind = kindAt(board, state, p);
+				const raw = tileAt(board, p);
 				const box = boxAt(state, p);
-				if (kind === "wall" || kind === "void" || kind === "emitter" || kind === "tunnel") return;
-				if (kind === "door" && !isDoorOpen(board, state, p)) return;
-				if (box >= 0 && !state.boxes[box].glass) return;
-				beams.push({
-					...p,
-					horizontal: tile.dir === "left" || tile.dir === "right"
-				});
-				p = step(p, tile.dir);
+				if (raw.kind === "wall" || raw.kind === "void" || raw.kind === "emitter" || raw.kind === "tunnel") return;
+				if (raw.kind === "receiver") {
+					beams.push({
+						...p,
+						horizontal: flat(dir)
+					});
+					return;
+				}
+				if (raw.kind === "door" && !isHeld(board, state, raw.id) && !occupied(state, p)) return;
+				const mirror = box >= 0 ? state.boxes[box].mirror : void 0;
+				if (mirror) {
+					const key = `${p.x},${p.y},${dir}`;
+					if (seen.has(key)) return;
+					seen.add(key);
+					const out = BOUNCE[mirror][dir];
+					beams.push({
+						...p,
+						horizontal: flat(dir),
+						half: BACK[dir]
+					}, {
+						...p,
+						horizontal: flat(out),
+						half: out
+					});
+					dir = out;
+				} else {
+					if (box >= 0 && !state.boxes[box].glass) return;
+					beams.push({
+						...p,
+						horizontal: flat(dir)
+					});
+				}
+				p = step(p, dir);
 			}
 		});
 		return beams;
@@ -406,6 +528,72 @@ var BoltMates = (function(exports) {
 		if (!board.tiles.some((t) => t.kind === "emitter" && t.blinking)) return 0;
 		return state.lit ? BLINK_ON_MS : BLINK_OFF_MS;
 	}
+	function beltsRun(board, state) {
+		return !board.beltButton || isPressed(board, state, board.beltButton);
+	}
+	/** The time between two ticks, or 0 when there are no belts running. */
+	function beltTime(board, state) {
+		return board.tiles.some((t) => t.kind === "belt") && beltsRun(board, state) ? 700 : 0;
+	}
+	/**
+	* Move everything on the belts one square, if the next one is free. Things queuing up behind each
+	* other all move. Returns the same object when nothing could.
+	*/
+	function tick$1(board, state) {
+		if (!beltTime(board, state)) return state;
+		const beltUnder = (p) => {
+			const t = tileAt(board, p);
+			return t.kind === "belt" ? t.dir : null;
+		};
+		const waiting = [...state.robots.flatMap((r, i) => !r.carried && beltUnder(r) ? [{
+			robot: i,
+			from: {
+				x: r.x,
+				y: r.y
+			}
+		}] : []), ...state.boxes.flatMap((b, i) => beltUnder(b) ? [{
+			box: i,
+			from: {
+				x: b.x,
+				y: b.y
+			}
+		}] : [])];
+		let next = state;
+		for (let moved = true; moved && !next.lost;) {
+			moved = false;
+			for (let n = 0; n < waiting.length && !next.lost; n++) {
+				const { robot, box, from } = waiting[n];
+				const dir = beltUnder(from);
+				const to = step(from, dir);
+				if (robot !== void 0) {
+					const r = next.robots[robot];
+					if (!free(board, next, to, r.small) || !level(board, next, from, to)) continue;
+					next = walk(board, next, robot, dir);
+					next = withRobot(next, robot, {
+						...next.robots[robot],
+						dir: r.dir
+					});
+					const rider = next.robots[1 - robot];
+					if (rider.carried) next = withRobot(next, 1 - robot, {
+						...rider,
+						x: next.robots[robot].x,
+						y: next.robots[robot].y
+					});
+				} else {
+					const at = next.boxes[box];
+					if (!freeForBox(board, next, to, at)) continue;
+					const count = next.boxes.length;
+					next = sendBox(board, next, box, dir, false);
+					if (next.boxes.length < count) {
+						for (const w of waiting) if (w.box !== void 0 && w.box > box) w.box--;
+					}
+				}
+				waiting.splice(n--, 1);
+				moved = true;
+			}
+		}
+		return next;
+	}
 	/** A robot that laser light falls on is destroyed. */
 	function burn(board, state) {
 		return laserBeams(board, state).some((p) => state.robots.some((r) => same(r, p) && !isBelow(board, state, r))) ? {
@@ -431,7 +619,7 @@ var BoltMates = (function(exports) {
 			...state,
 			lit: !state.lit
 		}) : state;
-		const next = command.type === "move" ? move(board, state, robot, command.dir) : use(board, state, robot);
+		const next = command.type === "tick" ? tick$1(board, state) : command.type === "move" ? move(board, state, robot, command.dir) : use(board, state, robot);
 		return next === state || next.lost ? next : burn(board, next);
 	}
 	/** The exit opens once every socket holds a power cell. Levels without sockets are always open. */
@@ -454,6 +642,9 @@ var BoltMates = (function(exports) {
 	*   '>' '<' 'v' 'n' laser pointing that way   '3' '4' plate that lights the lasers for robot 1 or 2
 	*   '}' '{' 'W' 'M' blinking laser pointing right, left, down or up
 	*   'P' 'Q' 'R' 'S' elevator lowered by button a, b, c or d   'u' tunnel
+	*   '(' ')' '[' ']' conveyor belt moving left, right, up or down
+	*   '/' '\\' mirror on a crate   'Y' 'Z' light receiver acting as button a or b
+	*   '?' hidden floor, there only in lantern light
 	*   'a'-'d' button         'A'-'D' door opened by the button with the same letter
 	*/
 	function parseLevel(data) {
@@ -483,6 +674,34 @@ var BoltMates = (function(exports) {
 				id: "abcd"["PQRS".indexOf(c)]
 			};
 			else if (c === "u") tile = { kind: "tunnel" };
+			else if (c === "(") tile = {
+				kind: "belt",
+				dir: "left"
+			};
+			else if (c === ")") tile = {
+				kind: "belt",
+				dir: "right"
+			};
+			else if (c === "[") tile = {
+				kind: "belt",
+				dir: "up"
+			};
+			else if (c === "]") tile = {
+				kind: "belt",
+				dir: "down"
+			};
+			else if (c === "Y" || c === "Z") tile = {
+				kind: "receiver",
+				id: c === "Y" ? "a" : "b"
+			};
+			else if (c === "?") tile = { kind: "hidden" };
+			else if (c === "/" || c === "\\") boxes.push({
+				x,
+				y,
+				cell: false,
+				glass: false,
+				mirror: c
+			});
 			else if (c === "1" || c === "2") starts[Number(c) - 1] = {
 				x,
 				y
@@ -568,7 +787,8 @@ var BoltMates = (function(exports) {
 				hint: data.hint,
 				width,
 				height,
-				tiles
+				tiles,
+				beltButton: data.belts
 			},
 			state: {
 				robots: [{
@@ -588,6 +808,7 @@ var BoltMates = (function(exports) {
 				benches,
 				doused: [],
 				broken: [],
+				frozen: [],
 				lit: false,
 				lost: null
 			}
@@ -615,11 +836,21 @@ var BoltMates = (function(exports) {
 			if (boxesMoved) heard.add("knuff");
 		} else if (command?.type === "action") {
 			const module = before.robots[robot].module;
-			if (after.robots[robot].module !== module) heard.add("byte");
+			if (after.boxes.some((b, i) => b.mirror !== before.boxes[i]?.mirror) && !boxesMoved) heard.add("spegel");
+			else if (after.frozen.length > before.frozen.length) heard.add("frys");
+			else if (after.robots[robot].module !== module) heard.add("byte");
 			else if (module === "magnet") heard.add("magnet");
 			else if (module === "piston") heard.add("kolv");
 		}
 		if (after.robots.some((r, i) => r.carried !== before.robots[i].carried)) heard.add("lyft");
+		if (board.tiles.some((t) => t.kind === "belt") && !beltsRun(board, before) && beltsRun(board, after)) heard.add("band");
+		if (board.tiles.some((t, i) => {
+			const p = {
+				x: i % board.width,
+				y: Math.floor(i / board.width)
+			};
+			return t.kind === "hidden" && kindAt(board, before, p) === "pit" && kindAt(board, after, p) !== "pit";
+		})) heard.add("lykta");
 		if (after.robots.some((r, i) => r.small !== before.robots[i].small)) heard.add("krymp");
 		const jumped = (from, to) => tileAt(board, to).kind === "teleport" && Math.abs(to.x - from.x) + Math.abs(to.y - from.y) > 1;
 		if (after.robots.some((r, i) => jumped(before.robots[i], r)) || after.boxes.length === before.boxes.length && after.boxes.some((b, i) => jumped(before.boxes[i], b))) heard.add("teleport");
@@ -869,6 +1100,61 @@ var BoltMates = (function(exports) {
 				"#2..###..*#",
 				"###########"
 			]
+		},
+		{
+			id: "14",
+			name: "Spegeln",
+			hint: "Använd vrider en spegel. Ljus på mottagaren räknas som en nedtryckt knapp.",
+			modules: ["none", "none"],
+			rows: [
+				"####Y########",
+				"#3......#a.*#",
+				"#.......A...#",
+				">.\\.....#..*#",
+				"#1.2....#####"
+			]
+		},
+		{
+			id: "15",
+			name: "Rullbandet",
+			hint: "Rullbandet går medan någon håller knappen. Det når dit ni inte kommer åt.",
+			modules: ["none", "none"],
+			belts: "a",
+			rows: [
+				"#########",
+				"#1..a...#",
+				"#......%#",
+				"#..(((((#",
+				"#2..#####",
+				"#.+**####",
+				"#########"
+			]
+		},
+		{
+			id: "16",
+			name: "Lyktan",
+			hint: "Dolda golv håller bara medan lyktan lyser på dem, eller något står på dem.",
+			modules: ["lantern", "none"],
+			rows: [
+				"###########",
+				"#1..???..*#",
+				"#.#########",
+				"#2..???..*#",
+				"###########"
+			]
+		},
+		{
+			id: "17",
+			name: "Isstrålen",
+			hint: "Isstrålen fryser tre rutor framåt, också över gropar. På isen glider allt.",
+			modules: ["ice", "none"],
+			rows: [
+				"##########",
+				"#1.~~~..*#",
+				"#...##..##",
+				"#2%.~~~+*#",
+				"##########"
+			]
 		}
 	];
 	// src/native/bridge.ts
@@ -892,6 +1178,27 @@ var BoltMates = (function(exports) {
 				const p = {
 					x: i % board.width,
 					y: Math.floor(i / board.width)
+				};
+				const kind = kindAt(board, state, p);
+				const frozen = state.frozen.includes(i);
+				if (tile.kind === "hidden" && !frozen) return {
+					kind: tile.kind,
+					active: kind === "floor"
+				};
+				if (kind === "ice") return {
+					kind,
+					frozen,
+					bridge: tile.kind === "pit" || tile.kind === "hidden" || state.broken.includes(i)
+				};
+				if (tile.kind === "belt") return {
+					kind: tile.kind,
+					dir: tile.dir,
+					active: beltsRun(board, state)
+				};
+				if (tile.kind === "receiver") return {
+					kind: tile.kind,
+					id: tile.id,
+					active: laserBeams(board, state).some((b) => b.x === p.x && b.y === p.y)
 				};
 				if (tile.kind === "button") return {
 					...tile,
@@ -922,7 +1229,7 @@ var BoltMates = (function(exports) {
 					kind: tile.kind,
 					robot: tile.robot
 				};
-				return { kind: kindAt(board, state, p) };
+				return { kind };
 			}),
 			robots: state.robots.map((robot, i) => {
 				const target = magnetTarget(board, state, i);
@@ -933,7 +1240,9 @@ var BoltMates = (function(exports) {
 				};
 			}),
 			boxes: state.boxes,
-			beams: laserBeams(board, state),
+			beams: laserBeams(board, state).filter((b) => tileAt(board, b).kind !== "receiver"),
+			light: lanternLight(board, state),
+			beltTime: beltTime(board, state) / 1e3,
 			coming: comingBeams(board, state),
 			lit: state.lit,
 			blinkTime: blinkTime(board, state) / 1e3,
@@ -966,6 +1275,11 @@ var BoltMates = (function(exports) {
 		session.command(0, { type: "wait" });
 		return view();
 	}
+	/** Called each time the running belts should move a step. */
+	function tick() {
+		session.command(0, { type: "tick" });
+		return view();
+	}
 	/** Called when a robot has stood on a cracked floor for too long. */
 	function collapse() {
 		session.collapse();
@@ -981,5 +1295,6 @@ var BoltMates = (function(exports) {
 	exports.levels = levels;
 	exports.load = load;
 	exports.restart = restart;
+	exports.tick = tick;
 	return exports;
 })({});

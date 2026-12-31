@@ -5,7 +5,7 @@ import { solve, type Step } from '../src/core/solver';
 import type { State } from '../src/core/types';
 import { LEVELS } from '../src/levels';
 
-const [hello, tug, post, stopper, workshop, fire, ice, laser, shrink, teleport, cracks, blinking, lift] = LEVELS.map(parseLevel);
+const [hello, tug, post, stopper, workshop, fire, ice, laser, shrink, teleport, cracks, blinking, lift, mirrors, belts, lantern, iceBeam] = LEVELS.map(parseLevel);
 
 describe('every level', () => {
   it.each(LEVELS)('$name is solvable', (data) => {
@@ -135,5 +135,40 @@ describe('Hissen', () => {
   it.each([0, 1])('needs robot %i to work the lifts for the other', (i) => {
     const onButton = (p: { x: number; y: number }) => board.tiles[p.y * board.width + p.x].kind === 'button';
     expect(solve(board, state, (_, next) => !onButton(next.robots[i]))).toBeNull();
+  });
+});
+
+describe('Spegeln', () => {
+  const { board, state } = mirrors;
+
+  it('needs the mirror turned', () => {
+    expect(solve(board, state, (s, next) => next.boxes[0].mirror === s.boxes[0].mirror)).toBeNull();
+  });
+
+  it('needs the mirror moved', () => {
+    expect(solve(board, state, (s, next) => next.boxes[0].x === s.boxes[0].x && next.boxes[0].y === s.boxes[0].y)).toBeNull();
+  });
+});
+
+describe('Rullbandet', () => {
+  it('needs the belt, and so the button that starts it', () => {
+    const { board, state } = belts;
+    expect(solve(board, state, (_, __, s) => s.command.type !== 'tick')).toBeNull();
+    expect(solve(board, state, (_, next) => !isPressed(board, next, 'a'))).toBeNull();
+  });
+});
+
+describe('Lyktan', () => {
+  it('needs the lantern', () => {
+    const { board, state } = lantern;
+    const dark: State = { ...state, robots: [{ ...state.robots[0], module: 'none' }, state.robots[1]] };
+    expect(solve(board, dark)).toBeNull();
+  });
+});
+
+describe('Isstrålen', () => {
+  it('needs the ice beam', () => {
+    const { board, state } = iceBeam;
+    expect(solve(board, state, (_, __, s) => s.command.type !== 'action')).toBeNull();
   });
 });

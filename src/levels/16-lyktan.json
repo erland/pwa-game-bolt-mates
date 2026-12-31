@@ -1,0 +1,13 @@
+{
+  "id": "16",
+  "name": "Lyktan",
+  "hint": "Dolda golv håller bara medan lyktan lyser på dem, eller något står på dem.",
+  "modules": ["lantern", "none"],
+  "rows": [
+    "###########",
+    "#1..???..*#",
+    "#.#########",
+    "#2..???..*#",
+    "###########"
+  ]
+}
