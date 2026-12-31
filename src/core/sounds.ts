@@ -1,9 +1,9 @@
-import { isBelow, isDoorOpen, isExitOpen, isSolved, kindAt, laserBeams, tileAt } from './rules';
+import { beltsRun, isBelow, isDoorOpen, isExitOpen, isSolved, kindAt, laserBeams, tileAt } from './rules';
 import type { Board, Command, Pos, State } from './types';
 
 /** Every sound the game can make. Each has a file of the same name in tvos/BoltMates/Sound. */
 export const SOUNDS = [
-  'kor', 'knuff', 'magnet', 'kolv', 'lyft', 'byte', 'dorr', 'hiss-ner', 'hiss-upp', 'uttag', 'utgang', 'klar', 'teleport', 'krymp',
+  'kor', 'knuff', 'magnet', 'kolv', 'lyft', 'byte', 'dorr', 'hiss-ner', 'hiss-upp', 'spegel', 'band', 'lykta', 'frys', 'uttag', 'utgang', 'klar', 'teleport', 'krymp',
   'laser', 'spricka', 'ras', 'dod-eld', 'dod-laser', 'dod-fall',
 ] as const;
 export type Sound = (typeof SOUNDS)[number];
@@ -28,11 +28,19 @@ export function soundsFor(board: Board, before: State, after: State, robot = 0, 
     if (boxesMoved) heard.add('knuff');
   } else if (command?.type === 'action') {
     const module = before.robots[robot].module;
-    if (after.robots[robot].module !== module) heard.add('byte');
+    if (after.boxes.some((b, i) => b.mirror !== before.boxes[i]?.mirror) && !boxesMoved) heard.add('spegel');
+    else if (after.frozen.length > before.frozen.length) heard.add('frys');
+    else if (after.robots[robot].module !== module) heard.add('byte');
     else if (module === 'magnet') heard.add('magnet');
     else if (module === 'piston') heard.add('kolv');
   }
   if (after.robots.some((r, i) => r.carried !== before.robots[i].carried)) heard.add('lyft');
+  if (board.tiles.some((t) => t.kind === 'belt') && !beltsRun(board, before) && beltsRun(board, after)) heard.add('band');
+  // Hidden floor coming into the light.
+  if (board.tiles.some((t, i) => {
+    const p = { x: i % board.width, y: Math.floor(i / board.width) };
+    return t.kind === 'hidden' && kindAt(board, before, p) === 'pit' && kindAt(board, after, p) !== 'pit';
+  })) heard.add('lykta');
   if (after.robots.some((r, i) => r.small !== before.robots[i].small)) heard.add('krymp');
 
   // Stepping onto a teleport pad and coming out somewhere else than next door.

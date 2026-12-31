@@ -1,7 +1,6 @@
 export type Dir = 'up' | 'down' | 'left' | 'right';
 
-/** More modules (lantern, ice) are added here as worlds are built. */
-export type Module = 'none' | 'magnet' | 'piston' | 'lift';
+export type Module = 'none' | 'magnet' | 'piston' | 'lift' | 'lantern' | 'ice';
 
 export interface Pos {
   x: number;
@@ -41,6 +40,12 @@ export type Tile =
   | { kind: 'elevator'; id: string }
   /** Runs under the floor, reached only from a lowered elevator. */
   | { kind: 'tunnel' }
+  /** A conveyor belt, moving whatever is on it one square per tick of its clock. */
+  | { kind: 'belt'; dir: Dir }
+  /** Laser light falling on it counts as holding the button with its letter. */
+  | { kind: 'receiver'; id: string }
+  /** Floor that is only there while a lantern shines on it, or something stands on it. */
+  | { kind: 'hidden' }
   | { kind: 'door'; id: string };
 
 /** Static part of a level: never changes while playing. */
@@ -51,6 +56,8 @@ export interface Board {
   width: number;
   height: number;
   tiles: Tile[];
+  /** The button that starts the belts; without one they always run. */
+  beltButton?: string;
 }
 
 /** A crate, or a power cell that has to end up in a socket. Both are pushed and pulled alike. */
@@ -58,6 +65,8 @@ export interface Box extends Pos {
   cell: boolean;
   /** Laser light passes through a glass crate. */
   glass: boolean;
+  /** A crate carrying a mirror, which turns laser light a quarter. */
+  mirror?: '/' | '\\';
 }
 
 /** A workbench and the module lying on it ('none' when empty). */
@@ -73,6 +82,8 @@ export interface State {
   /** Tile indices of fires that a crate has smothered, and of cracked floors that have fallen in. */
   doused: number[];
   broken: number[];
+  /** Tile indices that the ice beam has frozen. */
+  frozen: number[];
   /** Whether the blinking lasers are on right now. */
   lit: boolean;
   /** Set when a robot has been destroyed. Only restart helps then. */
@@ -86,8 +97,10 @@ export interface LevelData {
   modules: [Module, Module];
   /** The module on each bench '&', in reading order. */
   benches?: Module[];
+  /** The button 'a'-'d' that starts the belts. */
+  belts?: string;
   rows: string[];
 }
 
-/** 'wait' is the blinking lasers switching on or off, which is all that happens by waiting. */
-export type Command = { type: 'move'; dir: Dir } | { type: 'action' } | { type: 'wait' };
+/** What happens by waiting: 'wait' is the blinking lasers switching, 'tick' the belts moving a step. */
+export type Command = { type: 'move'; dir: Dir } | { type: 'action' } | { type: 'wait' } | { type: 'tick' };

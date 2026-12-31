@@ -20,8 +20,8 @@ En modul per robot, och vilka de får varierar mellan banorna. Knappen som anvä
 |---|---|---|
 | Magnet | drar lådor | ja |
 | Kolv | skjuter lådor flera rutor, tills de tar emot | ja |
-| Lykta | gör dolda block synliga och solida | nej |
-| Isstråle | gör golvet halt | nej |
+| Lykta | lyser fram dolda golv, alltid tänd | ja |
+| Isstråle | fryser golv och gropar | ja |
 | Lyft | bär medspelaren över hinder | ja |
 
 **Verkstad:** på vissa banor kan man byta modul mitt i banan, en robot åt gången, och ordningen
@@ -47,6 +47,10 @@ med tidigare. Än finns inga världar i spelet, bara banorna nedan i en följd.
 | 11 | Sprickorna | liten först över sprickan, sedan cellen | klar |
 | 12 | Blinkljuset | tajma förbi lasern och öppna för varandra | klar |
 | 13 | Hissen | den ena kör hissarna medan den andra åker genom tunneln | klar |
+| 14 | Spegeln | flytta och vrid spegeln så att ljuset håller dörren öppen | klar |
+| 15 | Rullbandet | bandet hämtar cellen där ingen kommer åt den | klar |
+| 16 | Lyktan | lys upp golvet åt kollegan | klar |
+| 17 | Isstrålen | frys en bro och skicka cellen över den | klar |
 
 ### Ledtexter
 
@@ -58,7 +62,7 @@ Kraftcellerna är egna föremål, skilda från lådorna. De ska in i särskilda 
 utgång får ström först när alla uttag har en cell. Lådorna är verktyg (till exempel för att
 hålla ner knappar), cellerna är målet. Bana 3 är den första med en cell.
 
-Bana 6–13 använder inga moduler utan varsitt hinder i fabriken.
+Bana 6–15 använder inga moduler utan varsitt hinder i fabriken.
 
 ## Teknik
 
@@ -154,6 +158,17 @@ Webben och tvOS har samma flöde:
 - **Tunnel** (`u`): går under golv och väggar. Robotar rullar bara mellan rutor i samma nivå, så
   tunneln nås bara från en nedsänkt hiss. Lådor och celler kommer inte in i hissar eller tunnlar,
   moduler fungerar inte där nere, och laserljus når inte dit.
+- **Spegel** (`/` `\`): en låda med spegel som vänder laserljus ett kvarts varv. Knuffas och dras
+  som en låda. **Använd** vänd mot spegeln vrider den, oavsett modul.
+- **Ljusmottagare** (`Y` för knapp a, `Z` för b): när laserljus når den räknas knappen som
+  nedtryckt. Ljuset själv stoppas av dörrar som bara öppnats på det sättet.
+- **Rullband** (`(` `)` `[` `]` åt vänster, höger, upp, ner): flyttar robotar, lådor och celler en
+  ruta var 0,7 sekund om rutan framför är ledig. Med `belts` i banfilen går banden bara medan den
+  knappen hålls ned. Tiden står still i menyer.
+- **Lykta** och **dolt golv** (`?`): dolt golv finns bara medan en lykta lyser på det eller något
+  står på det; annars är det en grop. Lyktan lyser rakt fram till vägg, stängd dörr eller låda.
+- **Isstråle:** Använd fryser de tre rutorna rakt fram: golv blir is, gropar blir broar av is och
+  eld slocknar. Strålen stoppas av väggar, lådor och robotar. Isen ligger kvar tills man börjar om.
 - **Krympmaskin** (`m`): varje gång en robot går dit byter den storlek. En liten robot kommer genom
   smala gångar (`:`) och bräcker inte sprucket golv, men kan inte knuffa eller använda sin modul.
 - **Teleport** (`o`, två stycken): den som går eller knuffas in kommer ut ur den andra, om den är ledig.
@@ -188,6 +203,8 @@ Alla steg (banfil, ordning, lösning, tester, CI och bantabellen) står i
 '1' '2' robotarnas start   '$' låda
 'a'-'d' knapp   'A'-'D' dörr för knappen med samma bokstav
 'P' 'Q' 'R' 'S' hiss för knapp a, b, c eller d   'u' tunnel
+'(' ')' '[' ']' rullband åt vänster, höger, upp, ner   '?' dolt golv
+'/' '\' spegel (skrivs "\\" i JSON)   'Y' 'Z' ljusmottagare för knapp a eller b
 '%' kraftcell   '+' uttag (lika många som celler)
 '=' rör (bara lådor och celler)
 '^' låg spärr   '&' verkstadsbänk (modulen anges i "benches", i läsordning)

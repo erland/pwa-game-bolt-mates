@@ -12,6 +12,9 @@ import type { Bench, Board, Box, LevelData, Pos, State, Tile } from './types';
  *   '>' '<' 'v' 'n' laser pointing that way   '3' '4' plate that lights the lasers for robot 1 or 2
  *   '}' '{' 'W' 'M' blinking laser pointing right, left, down or up
  *   'P' 'Q' 'R' 'S' elevator lowered by button a, b, c or d   'u' tunnel
+ *   '(' ')' '[' ']' conveyor belt moving left, right, up or down
+ *   '/' '\\' mirror on a crate   'Y' 'Z' light receiver acting as button a or b
+ *   '?' hidden floor, there only in lantern light
  *   'a'-'d' button         'A'-'D' door opened by the button with the same letter
  */
 export function parseLevel(data: LevelData): { board: Board; state: State } {
@@ -34,6 +37,13 @@ export function parseLevel(data: LevelData): { board: Board; state: State } {
       else if (c >= 'A' && c <= 'D') tile = { kind: 'door', id: c.toLowerCase() };
       else if (c >= 'P' && c <= 'S') tile = { kind: 'elevator', id: 'abcd'['PQRS'.indexOf(c)] };
       else if (c === 'u') tile = { kind: 'tunnel' };
+      else if (c === '(') tile = { kind: 'belt', dir: 'left' };
+      else if (c === ')') tile = { kind: 'belt', dir: 'right' };
+      else if (c === '[') tile = { kind: 'belt', dir: 'up' };
+      else if (c === ']') tile = { kind: 'belt', dir: 'down' };
+      else if (c === 'Y' || c === 'Z') tile = { kind: 'receiver', id: c === 'Y' ? 'a' : 'b' };
+      else if (c === '?') tile = { kind: 'hidden' };
+      else if (c === '/' || c === '\\') boxes.push({ x, y, cell: false, glass: false, mirror: c });
       else if (c === '1' || c === '2') starts[Number(c) - 1] = { x, y };
       else if (c === '+') tile = { kind: 'socket' };
       else if (c === '=') tile = { kind: 'tube' };
@@ -76,7 +86,7 @@ export function parseLevel(data: LevelData): { board: Board; state: State } {
   if (![0, 2].includes(count('teleport'))) throw new Error(`${data.id}: teleports 'o' come in pairs`);
 
   return {
-    board: { id: data.id, name: data.name, hint: data.hint, width, height, tiles },
+    board: { id: data.id, name: data.name, hint: data.hint, width, height, tiles, beltButton: data.belts },
     state: {
       robots: [
         { ...starts[0], dir: 'right', module: data.modules[0], carried: false, small: false },
@@ -86,6 +96,7 @@ export function parseLevel(data: LevelData): { board: Board; state: State } {
       benches,
       doused: [],
       broken: [],
+      frozen: [],
       lit: false,
       lost: null,
     },

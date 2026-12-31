@@ -10,6 +10,8 @@ final class MenuNode: SKNode {
 
     private let items: [Item]
     private var buttons: [SKShapeNode] = []
+    /// Buttons in each column.
+    private let rows: Int
     private(set) var focus: Int
     /// What Back/Menu and B do here; nothing on the title and win screens.
     let back: (() -> Void)?
@@ -20,6 +22,8 @@ final class MenuNode: SKNode {
         self.items = items
         self.focus = min(max(focus, 0), items.count - 1)
         self.back = back
+        // Long lists go in two columns; scrolling can come when there are many more levels.
+        rows = items.count > 10 ? (items.count + 1) / 2 : items.count
         super.init()
 
         let shade = SKSpriteNode(
@@ -28,9 +32,9 @@ final class MenuNode: SKNode {
         )
         addChild(shade)
 
-        // Long lists shrink to fit; scrolling can come when there are many more levels.
-        let spacing = min(96, (full ? 420 : 700) / CGFloat(items.count))
-        let top = full ? -40 : spacing * CGFloat(items.count - 1) / 2 - 20
+        let columns = items.count > rows ? 2 : 1
+        let spacing = min(96, (full ? 420 : 700) / CGFloat(rows))
+        let top = full ? -40 : spacing * CGFloat(rows - 1) / 2 - 20
         if full {
             for (number, x) in [CGFloat(-90), 90].enumerated() {
                 let bot = robot(number: number)
@@ -44,7 +48,10 @@ final class MenuNode: SKNode {
         }
         for (i, item) in items.enumerated() {
             let button = SKShapeNode(rectOf: CGSize(width: 640, height: spacing - 16), cornerRadius: 18)
-            button.position.y = top - CGFloat(i) * spacing
+            button.position = CGPoint(
+                x: (CGFloat(i / rows) - CGFloat(columns - 1) / 2) * 680,
+                y: top - CGFloat(i % rows) * spacing
+            )
             button.addChild(label(item.title, size: 36, color: Palette.text, y: 0))
             addChild(button)
             buttons.append(button)
@@ -66,8 +73,17 @@ final class MenuNode: SKNode {
         return node
     }
 
-    func moveFocus(_ step: Int) {
-        focus = (focus + step + items.count) % items.count
+    /// Up and down step through the list; left and right also jump between two columns.
+    func moveFocus(_ direction: Direction) {
+        let sideways = items.count > rows ? rows : 1
+        let step: Int
+        switch direction {
+        case .up: step = -1
+        case .down: step = 1
+        case .left: step = -sideways
+        case .right: step = sideways
+        }
+        focus = ((focus + step) % items.count + items.count) % items.count
         highlight()
     }
 

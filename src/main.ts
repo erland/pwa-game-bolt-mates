@@ -1,6 +1,6 @@
 import './style.css';
 import { play, setSoundEnabled, stop, unlockAudio } from './audio';
-import { apply, BLINK_WARN_MS, blinkTime, canUse, CRACK_MS, crackingRobot, DELTA } from './core/rules';
+import { apply, beltTime, BLINK_WARN_MS, blinkTime, canUse, CRACK_MS, crackingRobot, DELTA } from './core/rules';
 import { Session } from './core/session';
 import type { Dir, Pos, Robot } from './core/types';
 import type { InputAction } from './input/actions';
@@ -50,10 +50,12 @@ const canPlayTwo = () => connectedGamepads().length >= 2;
 const coop = () => wantsTwo && canPlayTwo();
 /** How long the blinking lasers have been as they are. */
 let blinked = 0;
+/** How long since the belts last moved. */
+let rolled = 0;
 
 function restart(): void {
   session.restart();
-  blinked = 0;
+  blinked = rolled = 0;
   stop();
 }
 const menuOpen = () => !overlay.hidden;
@@ -102,7 +104,7 @@ function load(index: number): void {
   store.set('level', String(index));
   store.set('started', '1');
   session = new Session(LEVELS[index]);
-  blinked = 0;
+  blinked = rolled = 0;
   active = 0;
   close();
   refresh();
@@ -113,6 +115,8 @@ const MODULES = {
   magnet: ['Magnet', 'drar lådor'],
   piston: ['Kolv', 'skjuter iväg lådor'],
   lift: ['Lyft', 'bär kollegan'],
+  lantern: ['Lykta', 'lyser fram dolda golv'],
+  ice: ['Isstråle', 'fryser golv och gropar'],
 };
 
 /** One robot in the row under the board: its module, or what stops it from using one. */
@@ -489,6 +493,22 @@ function pulse(dt: number): number {
   return session.state.lit ? 0 : Math.max(0, 1 - left / BLINK_WARN_MS);
 }
 
+/** Runs the conveyor belts, which wait in menus too. */
+function convey(dt: number): void {
+  const time = beltTime(session.board, session.state);
+  if (!time || menuOpen() || session.state.lost || session.solved) {
+    // A belt that has just started moves after a full interval.
+    if (!time) rolled = 0;
+    return;
+  }
+  rolled += dt;
+  if (rolled < time) return;
+  rolled = 0;
+  if (!session.command(0, { type: 'tick' })) return;
+  session.sounds.forEach((name) => play(name));
+  afterInput();
+}
+
 /** How long a robot has been destroyed for. */
 let deadFor = 0;
 
@@ -507,6 +527,7 @@ function frame(now: number): void {
   pollGamepads();
   const dt = Math.min(now - lastFrame, 100);
   const warning = pulse(dt);
+  convey(dt);
   renderer.draw(session, coop() ? [0, 1] : [active], now, crumble(now), warning);
   mourn(dt);
   requestAnimationFrame(frame);

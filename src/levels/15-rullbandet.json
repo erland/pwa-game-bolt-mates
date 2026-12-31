@@ -1,0 +1,16 @@
+{
+  "id": "15",
+  "name": "Rullbandet",
+  "hint": "Rullbandet går medan någon håller knappen. Det når dit ni inte kommer åt.",
+  "modules": ["none", "none"],
+  "belts": "a",
+  "rows": [
+    "#########",
+    "#1..a...#",
+    "#......%#",
+    "#..(((((#",
+    "#2..#####",
+    "#.+**####",
+    "#########"
+  ]
+}
