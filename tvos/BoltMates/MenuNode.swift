@@ -22,6 +22,8 @@ final class MenuNode: SKNode {
         self.items = items
         self.focus = min(max(focus, 0), items.count - 1)
         self.back = back
+        // Long lists go in two columns; scrolling can come when there are many more levels.
+        rows = items.count > 10 ? (items.count + 1) / 2 : items.count
         super.init()
 
         let shade = SKSpriteNode(
@@ -30,8 +32,6 @@ final class MenuNode: SKNode {
         )
         addChild(shade)
 
-        // Long lists go in two columns; scrolling can come when there are many more levels.
-        rows = items.count > 10 ? (items.count + 1) / 2 : items.count
         let columns = items.count > rows ? 2 : 1
         let spacing = min(96, (full ? 420 : 700) / CGFloat(rows))
         let top = full ? -40 : spacing * CGFloat(rows - 1) / 2 - 20
