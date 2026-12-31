@@ -367,7 +367,7 @@ describe('elevators and tunnels', () => {
     expect(s.state.robots[0].x).toBe(1);
     s.command(1, right); // holds button a
     expect(isBelow(s.board, s.state, s.state.robots[0])).toBe(true);
-    expect(s.sounds).toContain('dorr');
+    expect(s.sounds).toContain('hiss-ner');
     s.command(0, right);
     expect(s.state.robots[0].x).toBe(2);
     s.command(0, right); // the far elevator is up: nobody holds b

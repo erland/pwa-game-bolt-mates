@@ -50,3 +50,14 @@ describe('sounds', () => {
     expect(s.sounds).toEqual([]);
   });
 });
+
+describe('elevator sounds', () => {
+  it('is heard going down and coming up again', () => {
+    const lift = level(['1P.', '2a.']);
+    const s = new Session(lift);
+    s.command(1, right);
+    expect(s.sounds).toContain('hiss-ner');
+    s.command(1, right);
+    expect(s.sounds).toContain('hiss-upp');
+  });
+});

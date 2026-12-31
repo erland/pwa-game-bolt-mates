@@ -177,7 +177,8 @@ final class BoardNode: SKNode {
         for (i, tile) in view.tiles.enumerated() where tile.kind != .void {
             let (x, y) = (i % view.width, i / view.width)
             let above = kind(view, x, y - 1)
-            let isDoor = tile.kind == .door
+            // Doors and elevators animate, so they are kept and told what to do.
+            let isDoor = tile.kind == .door || tile.kind == .elevator
             let key = "\(tile.kind)|\(isDoor ? false : tile.active ?? false)|\(tile.module ?? "")|\(tile.kind == .pit && above == .pit)"
             if tileNodes[i]?.key != key {
                 tileNodes[i]?.node.removeFromParent()
@@ -259,7 +260,9 @@ final class BoardNode: SKNode {
         case .button:
             add(Art.sprite("button-\(id)\(active ? "-down" : "")", size: s), to: node, z: 0.1)
         case .elevator:
-            add(Art.sprite("elevator-\(id)\(active ? "-down" : "")", size: s), to: node, z: 0.1)
+            let elevator = ElevatorNode(id: id, side: s, down: active)
+            add(elevator, to: node, z: 0.1)
+            doorNodes[y * view.width + x] = elevator
         case .tunnel:
             add(tunnel(flat: [x - 1, x + 1].contains { [.tunnel, .elevator].contains(kind(view, $0, y)) }), to: node, z: 0.1)
         case .door:

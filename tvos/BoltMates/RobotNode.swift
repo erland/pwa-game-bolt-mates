@@ -15,6 +15,11 @@ final class RobotNode: PieceNode {
 
     private let side: CGFloat
     private let scaler = SKNode()
+    /// Shrinks and shades the whole robot down at tunnel level.
+    private let depth = SKNode()
+    private var isBelow = false
+    static let elevatorTime: TimeInterval = 0.5
+    private static let belowSize: CGFloat = 0.68
     private let turner = SKNode()
     private let ring: SKShapeNode
     private let treads: [SKSpriteNode]
@@ -29,7 +34,8 @@ final class RobotNode: PieceNode {
         ring = SKShapeNode(circleOfRadius: side * 0.46)
         treads = [Art.sprite("tread-0", size: side), Art.sprite("tread-0", size: side)]
         super.init()
-        addChild(scaler)
+        addChild(depth)
+        depth.addChild(scaler)
 
         let shadow = SKShapeNode(circleOfRadius: side * 0.38)
         shadow.fillColor = Palette.shadow
@@ -86,9 +92,15 @@ final class RobotNode: PieceNode {
     func show(_ robot: Robot, active: Bool) {
         guard !isDead else { return }
         let scale: CGFloat = robot.carried ? 0.55 : robot.small ? 0.65 : 1
+        scaler.setScale(Self.size * scale)
         // Further away, and in the shade, down at tunnel level.
-        scaler.setScale(Self.size * scale * (robot.below ? 0.8 : 1))
-        scaler.alpha = robot.below ? 0.65 : 1
+        if robot.below != isBelow {
+            isBelow = robot.below
+            depth.run(.group([
+                .scale(to: isBelow ? Self.belowSize : 1, duration: Self.elevatorTime),
+                .fadeAlpha(to: isBelow ? 0.7 : 1, duration: Self.elevatorTime),
+            ]), withKey: "depth")
+        }
         // A carried robot sits on top of its carrier.
         scaler.position.y = robot.carried ? side * 0.35 : 0
         ring.isHidden = !active

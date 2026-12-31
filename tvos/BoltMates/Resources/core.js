@@ -628,8 +628,8 @@ var BoltMates = (function(exports) {
 				x: i % board.width,
 				y: Math.floor(i / board.width)
 			};
-			const state = tile.kind === "door" ? isDoorOpen : tile.kind === "elevator" ? isBelow : null;
-			if (state && state(board, before, p) !== state(board, after, p)) heard.add("dorr");
+			if (tile.kind === "door" && isDoorOpen(board, before, p) !== isDoorOpen(board, after, p)) heard.add("dorr");
+			if (tile.kind === "elevator" && isBelow(board, before, p) !== isBelow(board, after, p)) heard.add(isBelow(board, after, p) ? "hiss-ner" : "hiss-upp");
 		});
 		const seated = (state) => state.boxes.filter((b) => b.cell && kindAt(board, state, b) === "socket").length;
 		if (seated(after) > seated(before)) heard.add("uttag");

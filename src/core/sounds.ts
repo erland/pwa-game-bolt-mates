@@ -3,7 +3,7 @@ import type { Board, Command, Pos, State } from './types';
 
 /** Every sound the game can make. Each has a file of the same name in tvos/BoltMates/Sound. */
 export const SOUNDS = [
-  'kor', 'knuff', 'magnet', 'kolv', 'lyft', 'byte', 'dorr', 'uttag', 'utgang', 'klar', 'teleport', 'krymp',
+  'kor', 'knuff', 'magnet', 'kolv', 'lyft', 'byte', 'dorr', 'hiss-ner', 'hiss-upp', 'uttag', 'utgang', 'klar', 'teleport', 'krymp',
   'laser', 'spricka', 'ras', 'dod-eld', 'dod-laser', 'dod-fall',
 ] as const;
 export type Sound = (typeof SOUNDS)[number];
@@ -44,9 +44,10 @@ export function soundsFor(board: Board, before: State, after: State, robot = 0, 
 
   board.tiles.forEach((tile, i) => {
     const p = { x: i % board.width, y: Math.floor(i / board.width) };
-    // An elevator going up or down sounds like a door.
-    const state = tile.kind === 'door' ? isDoorOpen : tile.kind === 'elevator' ? isBelow : null;
-    if (state && state(board, before, p) !== state(board, after, p)) heard.add('dorr');
+    if (tile.kind === 'door' && isDoorOpen(board, before, p) !== isDoorOpen(board, after, p)) heard.add('dorr');
+    if (tile.kind === 'elevator' && isBelow(board, before, p) !== isBelow(board, after, p)) {
+      heard.add(isBelow(board, after, p) ? 'hiss-ner' : 'hiss-upp');
+    }
   });
   const seated = (state: State) => state.boxes.filter((b) => b.cell && kindAt(board, state, b) === 'socket').length;
   if (seated(after) > seated(before)) heard.add('uttag');

@@ -83,3 +83,37 @@ final class SinkingDoorNode: DoorNode {
         ]), withKey: "sink")
     }
 }
+
+/// A platform that sinks into its shaft, down to tunnel level.
+final class ElevatorNode: DoorNode {
+    private let platform: SKSpriteNode
+    private let shaft: SKSpriteNode
+    private var isDown: Bool
+
+    init(id: String, side: CGFloat, down: Bool) {
+        shaft = Art.sprite("elevator-\(id)-down", size: side)
+        platform = Art.sprite("elevator-\(id)", size: side)
+        isDown = down
+        super.init()
+        shaft.alpha = down ? 1 : 0
+        addChild(shaft)
+        platform.zPosition = 0.1
+        platform.alpha = down ? 0 : 1
+        platform.setScale(down ? 0.72 : 1)
+        addChild(platform)
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    /// For an elevator, open means down.
+    override func setOpen(_ down: Bool) {
+        guard down != isDown else { return }
+        isDown = down
+        let time = RobotNode.elevatorTime
+        shaft.run(.fadeAlpha(to: down ? 1 : 0, duration: down ? time * 0.4 : time), withKey: "fade")
+        platform.run(.group([
+            .fadeAlpha(to: down ? 0 : 1, duration: time),
+            .scale(to: down ? 0.72 : 1, duration: time),
+        ]), withKey: "sink")
+    }
+}

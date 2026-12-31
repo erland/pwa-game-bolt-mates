@@ -13,6 +13,10 @@ const ROBOT_SIZE = 0.82;
 /** How long it takes for a robot to be destroyed. */
 export const DEATH_MS = 1300;
 
+/** How long an elevator takes, and how big a robot looks down at tunnel level. */
+const ELEVATOR_MS = 500;
+const BELOW_SIZE = 0.68;
+
 export class Renderer {
   private readonly ctx: CanvasRenderingContext2D;
   /** Positions as drawn; they glide towards the real grid positions. */
@@ -25,6 +29,9 @@ export class Renderer {
   private treads: [number, number][] = [];
   /** How far each door has slid open, 0 to 1, by tile. */
   private doors = new Map<string, number>();
+  /** How far each elevator has gone down, 0 to 1, by tile, and each robot likewise. */
+  private elevators = new Map<string, number>();
+  private depths: number[] = [];
   private frameTime = 0;
   /** When a robot was destroyed, for the animation of it. */
   private diedAt = 0;
@@ -50,6 +57,8 @@ export class Renderer {
       this.dust = [];
       this.treads = state.robots.map(() => [0, 0]);
       this.doors.clear();
+      this.elevators.clear();
+      this.depths = state.robots.map((r) => (isBelow(board, state, r) ? 1 : 0));
       this.diedAt = 0;
       this.headings = state.robots.map((r) => HEADINGS[r.dir]);
     }
@@ -155,7 +164,7 @@ export class Renderer {
         } else if (tile.kind === 'button') {
           this.image(`button-${tile.id}${isPressed(board, state, tile.id) ? '-down' : ''}`, px, py, s);
         } else if (tile.kind === 'elevator') {
-          this.image(`elevator-${tile.id}${isBelow(board, state, { x, y }) ? '-down' : ''}`, px, py, s);
+          this.elevator(tile.id, `${x},${y}`, px, py, s, isBelow(board, state, { x, y }));
         } else if (tile.kind === 'door') {
           this.door(board, tile.id, x, y, s, isDoorOpen(board, state, { x, y }));
         }
@@ -231,13 +240,13 @@ export class Renderer {
         const turn = Math.atan2(Math.sin(HEADINGS[robot.dir] - this.headings[i]), Math.cos(HEADINGS[robot.dir] - this.headings[i]));
         this.headings[i] += Math.sign(turn) * Math.min(Math.abs(turn), dt / 110);
         // Further away, and in the shade, down at tunnel level.
-        const below = isBelow(board, state, robot);
-        const scale = ROBOT_SIZE * (robot.carried ? 0.55 : robot.small ? 0.65 : 1) * (below ? 0.8 : 1);
+        const depth = (this.depths[i] = this.approach(this.depths[i], isBelow(board, state, robot) ? 1 : 0));
+        const scale = ROBOT_SIZE * (robot.carried ? 0.55 : robot.small ? 0.65 : 1) * (1 - depth * (1 - BELOW_SIZE));
         const shake = cracking?.robot === i ? Math.sin(now / 22) * crumbling * 0.035 : 0;
         ctx.save();
         ctx.translate((at.x + 0.5 + shake) * s, (at.y + (robot.carried ? 0.15 : 0.5)) * s);
         ctx.scale(scale, scale);
-        if (below) ctx.globalAlpha = 0.65;
+        ctx.globalAlpha = 1 - depth * 0.3;
         // Rolling drives both treads the same way; turning drives them against each other.
         const spin = Math.abs(turn) > 0.05 ? Math.sign(turn) : 0;
         const roll = moving ? 1 : 0;
@@ -423,6 +432,24 @@ export class Renderer {
       p.x += Math.max(-max, Math.min(max, t.x - p.x));
       p.y += Math.max(-max, Math.min(max, t.y - p.y));
     });
+  }
+
+  private elevator(id: string, key: string, px: number, py: number, s: number, down: boolean): void {
+    const goal = down ? 1 : 0;
+    const depth = this.approach(this.elevators.get(key) ?? goal, goal);
+    this.elevators.set(key, depth);
+    if (depth > 0) this.image(`elevator-${id}-down`, px, py, s);
+    if (depth === 1) return;
+    // The platform sinks away into the shaft that the lowered drawing shows.
+    const size = s * (1 - depth * 0.28);
+    this.ctx.globalAlpha = 1 - depth;
+    this.image(`elevator-${id}`, px + (s - size) / 2, py + (s - size) / 2 + s * depth * 0.05, size);
+    this.ctx.globalAlpha = 1;
+  }
+
+  /** One frame's step towards going fully up or down. */
+  private approach(from: number, to: number): number {
+    return from + Math.sign(to - from) * Math.min(Math.abs(to - from), this.frameTime / ELEVATOR_MS);
   }
 
   /** A channel under the wall, open at the top so that whoever is in it can be seen. */
