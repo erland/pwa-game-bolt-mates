@@ -1,4 +1,4 @@
-import { DELTA, isDoorOpen, isExitOpen, isPressed, kindAt, laserBeams, magnetTarget, tileAt } from '../core/rules';
+import { crackingRobot, DELTA, isDoorOpen, isExitOpen, isPressed, kindAt, laserBeams, magnetTarget, tileAt } from '../core/rules';
 import type { Session } from '../core/session';
 import type { Pos, Robot } from '../core/types';
 import { sprite } from './sprites';
@@ -23,6 +23,8 @@ export class Renderer {
   /** How far each door has slid open, 0 to 1, by tile. */
   private doors = new Map<string, number>();
   private frameTime = 0;
+  /** When a floor last gave way, for the fall. */
+  private fellAt = 0;
   /** Puffs of dust behind robots that are rolling. */
   private dust: { x: number; y: number; born: number }[] = [];
   /** Where the board was last drawn inside the canvas, in CSS pixels. */
@@ -32,7 +34,8 @@ export class Renderer {
     this.ctx = canvas.getContext('2d')!;
   }
 
-  draw(session: Session, activeRobots: number[], now: number): void {
+  /** `crumbling` is how close a cracked floor is to giving way under a robot, 0 to 1. */
+  draw(session: Session, activeRobots: number[], now: number, crumbling = 0): void {
     const dt = Math.min(now - this.last, 50);
     this.last = now;
     this.frameTime = dt;
@@ -43,6 +46,7 @@ export class Renderer {
       this.dust = [];
       this.treads = state.robots.map(() => [0, 0]);
       this.doors.clear();
+      this.fellAt = 0;
       this.headings = state.robots.map((r) => HEADINGS[r.dir]);
     }
     // Ice does the same to robots.
@@ -73,22 +77,27 @@ export class Renderer {
           // The stone pattern covers two tiles each way.
           const stone = sprite('wall');
           if (stone) ctx.drawImage(stone, (x % 2) * 256, (y % 2) * 256, 256, 256, px, py, s, s);
-          // A light rim wherever the wall meets something other than wall.
+          // A light rim wherever the wall meets something other than wall. The sides of a narrow
+          // passage are wall too.
+          const solid = (ox: number, oy: number) => {
+            const kind = tileAt(board, { x: x + ox, y: y + oy }).kind;
+            if (kind === 'vent') return (oy !== 0) === this.liesFlat(board, x + ox, y + oy);
+            return kind === 'wall' || kind === 'void';
+          };
           for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
-            const next = tileAt(board, { x: x + dx, y: y + dy }).kind;
-            if (next === 'wall' || next === 'void') continue;
+            if (solid(dx, dy)) continue;
             const t = s * 0.1;
             this.rect(px + (dx > 0 ? s - t : 0), py + (dy > 0 ? s - t : 0), dx ? t : s, dy ? t : s, '#c9b29c');
           }
           // Fill in the notch where the rim turns a corner.
           for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-            const solid = (ox: number, oy: number) => ['wall', 'void'].includes(tileAt(board, { x: x + ox, y: y + oy }).kind);
             if (solid(dx, dy) || !solid(dx, 0) || !solid(0, dy)) continue;
             this.rect(px + (dx > 0 ? s * 0.9 : 0), py + (dy > 0 ? s * 0.9 : 0), s * 0.1, s * 0.1, '#c9b29c');
           }
           continue;
         }
         const kind = kindAt(board, state, { x, y });
+        if (kind === 'wall') continue;
         if (kind === 'pit') {
           this.rect(px, py, s, s, '#1a0d08');
           // The far edge of the drop is visible where the floor ends above.
@@ -102,14 +111,13 @@ export class Renderer {
         const mid = { x: px + s / 2, y: py + s / 2 };
         const solid = (ox: number, oy: number) => tileAt(board, { x: x + ox, y: y + oy }).kind === 'wall';
         if (kind === 'fire') {
-          this.image(`fire-${Math.floor(now / 130 + x + y) % 3}`, px, py, s);
-          this.glow(mid.x, mid.y, s * 0.8, '255, 140, 40', 0.2 + Math.sin(now / 130 + x) * 0.07);
+          this.fire(x, y, s, now);
         } else if (kind === 'ice') {
           this.image('ice', px, py, s);
         } else if (kind === 'crack') {
           this.image('crack', px, py, s);
         } else if (kind === 'vent') {
-          this.image('vent', px, py, s);
+          this.passage(x, y, s, this.liesFlat(board, x, y));
         } else if (kind === 'shrinker') {
           this.image('shrinker', px, py, s);
         } else if (kind === 'teleport') {
@@ -143,6 +151,11 @@ export class Renderer {
         }
       }
     }
+
+    const cracking = crackingRobot(board, state);
+    if (cracking) this.warn(cracking.x * s, cracking.y * s, s, crumbling, now);
+    if (state.lost !== 'fall') this.fellAt = 0;
+    else this.fellAt ||= now;
 
     state.robots.forEach((robot, i) => {
       const target = magnetTarget(board, state, i);
@@ -198,9 +211,13 @@ export class Renderer {
         const turn = Math.atan2(Math.sin(HEADINGS[robot.dir] - this.headings[i]), Math.cos(HEADINGS[robot.dir] - this.headings[i]));
         this.headings[i] += Math.sign(turn) * Math.min(Math.abs(turn), dt / 110);
         const scale = ROBOT_SIZE * (robot.carried ? 0.55 : robot.small ? 0.65 : 1);
+        const falls = this.fellAt > 0 && kindAt(board, state, robot) === 'pit';
+        const fallen = falls ? Math.min((now - this.fellAt) / 500, 1) : 0;
+        const shake = cracking?.robot === i ? Math.sin(now / 22) * crumbling * 0.035 : 0;
         ctx.save();
-        ctx.translate((at.x + 0.5) * s, (at.y + (robot.carried ? 0.15 : 0.5)) * s);
-        ctx.scale(scale, scale);
+        ctx.translate((at.x + 0.5 + shake) * s, (at.y + (robot.carried ? 0.15 : 0.5)) * s);
+        ctx.scale(scale * (1 - fallen * 0.65), scale * (1 - fallen * 0.65));
+        ctx.globalAlpha = 1 - fallen * 0.75;
         // Rolling drives both treads the same way; turning drives them against each other.
         const spin = Math.abs(turn) > 0.05 ? Math.sign(turn) : 0;
         const roll = moving ? 1 : 0;
@@ -208,6 +225,61 @@ export class Renderer {
         this.robot(robot, i, this.headings[i], s, activeRobots.includes(i), now, moving);
         ctx.restore();
       });
+  }
+
+  /** A narrow passage runs sideways unless it has walls on its left and right. */
+  private liesFlat(board: Session['board'], x: number, y: number): boolean {
+    const wall = (dx: number) => tileAt(board, { x: x + dx, y }).kind === 'wall';
+    return !(wall(-1) && wall(1));
+  }
+
+  /** Stone narrows the floor to a gap that only a small robot gets through. */
+  private passage(x: number, y: number, s: number, flat: boolean): void {
+    const ctx = this.ctx;
+    const stone = sprite('wall');
+    ctx.save();
+    ctx.translate((x + 0.5) * s, (y + 0.5) * s);
+    this.rect(-s / 2, -s / 2, s, s, 'rgba(30, 12, 4, 0.18)');
+    if (!flat) ctx.rotate(Math.PI / 2);
+    for (const side of [0, 1]) {
+      const top = side ? s / 4 : -s / 2;
+      if (stone) ctx.drawImage(stone, (x % 2) * 256, (y % 2) * 256 + side * 192, 256, 64, -s / 2, top, s, s / 4);
+      // Rims along the gap and at both ends.
+      this.rect(-s / 2, side ? top : top + s * 0.15, s, s * 0.1, '#c9b29c');
+      for (const end of [-s / 2, s * 0.4]) this.rect(end, top, s * 0.1, s / 4, '#c9b29c');
+    }
+    this.rect(-s / 2, -s / 4, s, s * 0.07, 'rgba(40, 18, 8, 0.35)');
+    ctx.restore();
+  }
+
+  /** Flickering flames on scorched floor, with sparks flying off. */
+  private fire(x: number, y: number, s: number, now: number): void {
+    const ctx = this.ctx;
+    const mid = { x: (x + 0.5) * s, y: (y + 0.5) * s };
+    const frame = Math.floor(now / 70 + x * 5 + y * 3) % 12;
+    this.image(`fire-${frame}`, x * s, y * s, s);
+    this.glow(mid.x, mid.y, s * 0.85, '255, 140, 40', 0.22 + Math.sin(now / 97 + x) * 0.06 + Math.sin(now / 41 + y) * 0.04);
+    for (let i = 0; i < 5; i++) {
+      const age = (now / (620 + i * 90) + i * 0.37 + x * 0.21) % 1;
+      const angle = i * 2.4 + Math.floor(now / (620 + i * 90) + i * 0.37) * 1.7;
+      const out = s * (0.15 + age * 0.45);
+      ctx.fillStyle = `rgba(255, ${Math.round(230 - age * 140)}, 90, ${1 - age})`;
+      ctx.beginPath();
+      ctx.arc(mid.x + Math.cos(angle) * out, mid.y + Math.sin(angle) * out, s * 0.035 * (1 - age * 0.6), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  /** The cracks widen and the edge glows while a floor is about to give way. */
+  private warn(x: number, y: number, s: number, progress: number, now: number): void {
+    const ctx = this.ctx;
+    ctx.globalAlpha = Math.min(1, 0.25 + progress);
+    this.image('crack-wide', x + Math.sin(now / 25) * progress * s * 0.03, y, s);
+    ctx.globalAlpha = progress * (0.6 + Math.sin(now / 70) * 0.4);
+    ctx.strokeStyle = '#ff6a3d';
+    ctx.lineWidth = s * 0.08;
+    ctx.strokeRect(x + s * 0.04, y + s * 0.04, s * 0.92, s * 0.92);
+    ctx.globalAlpha = 1;
   }
 
   /** In a passage, two leaves that slide into the posts at its ends; out in the open, a sinking block. */

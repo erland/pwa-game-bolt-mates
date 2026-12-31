@@ -1,4 +1,4 @@
-import { apply, hasProgressed, isSolved } from './rules';
+import { apply, collapse, crackingRobot, hasProgressed, isSolved } from './rules';
 import { parseLevel } from './level';
 import type { Board, Command, LevelData, State } from './types';
 
@@ -37,10 +37,20 @@ export class Session {
     return true;
   }
 
-  /** A destroyed robot cannot be undone: the level has to be played again. */
+  /** A cracked floor gives way; see `crackingRobot`. */
+  collapse(): void {
+    this.state = collapse(this.board, this.state);
+  }
+
+  /**
+   * A destroyed robot cannot be undone: the level has to be played again. States with a robot on a
+   * cracked floor are passed over, so that undo never drops anyone into a countdown.
+   */
   undo(): void {
     if (this.state.lost) return;
-    this.state = this.history.pop() ?? this.state;
+    let previous = this.history.pop();
+    while (previous && this.history.length && crackingRobot(this.board, previous)) previous = this.history.pop();
+    this.state = previous ?? this.state;
   }
 
   /** Restarting is itself undoable, so a stray button press costs nothing. Not after a loss. */

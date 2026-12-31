@@ -1,7 +1,7 @@
 {
   "id": "11",
   "name": "Sprickorna",
-  "hint": "Sprucket golv rasar när något tungt har passerat. En liten robot väger nästan inget.",
+  "hint": "Sprucket golv håller inte för en stor robot som stannar, och rasar efter den. En liten väger nästan inget.",
   "modules": ["none", "none"],
   "rows": [
     "###########",

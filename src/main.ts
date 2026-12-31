@@ -1,5 +1,5 @@
 import './style.css';
-import { canUse } from './core/rules';
+import { canUse, CRACK_MS, crackingRobot } from './core/rules';
 import { Session } from './core/session';
 import type { Dir } from './core/types';
 import type { InputAction } from './input/actions';
@@ -199,6 +199,8 @@ function won(): void {
   });
 }
 
+const LOST = { fire: 'Roboten brann upp!', laser: 'Lasern träffade!', fall: 'Golvet gav vika!' };
+
 function lost(): void {
   const again = () => {
     session.restart();
@@ -206,7 +208,7 @@ function lost(): void {
     refresh();
   };
   open({
-    title: session.state.lost === 'fire' ? 'Roboten brann upp!' : 'Lasern träffade!',
+    title: LOST[session.state.lost!],
     back: again,
     buttons: [['Börja om', again]],
   });
@@ -312,9 +314,33 @@ window.addEventListener(
 );
 if (window.matchMedia('(pointer: coarse)').matches) app.classList.add('touch');
 
+/** The robot standing on a cracked floor, and for how long it has stood there. */
+let crack = { key: '', time: 0 };
+let lastFrame = 0;
+
+/** Returns how close the floor is to giving way, 0 to 1. Time stands still while a menu is open. */
+function crumble(now: number): number {
+  const dt = Math.min(now - lastFrame, 100);
+  lastFrame = now;
+  const at = crackingRobot(session.board, session.state);
+  const key = at ? `${levelIndex},${at.robot},${at.x},${at.y}` : '';
+  if (key !== crack.key) crack = { key, time: 0 };
+  if (!at) return 0;
+  if (!menuOpen()) crack.time += dt;
+  if (crack.time < CRACK_MS) return crack.time / CRACK_MS;
+  session.collapse();
+  refresh();
+  // Let the fall be seen first.
+  const fallen = session;
+  setTimeout(() => {
+    if (session === fallen && session.state.lost === 'fall' && !menuOpen()) lost();
+  }, 700);
+  return 0;
+}
+
 function frame(now: number): void {
   pollGamepads();
-  renderer.draw(session, coop() ? [0, 1] : [active], now);
+  renderer.draw(session, coop() ? [0, 1] : [active], now, crumble(now));
   requestAnimationFrame(frame);
 }
 

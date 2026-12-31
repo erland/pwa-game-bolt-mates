@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isExitOpen } from '../src/core/rules';
+import { isExitOpen, crackingRobot } from '../src/core/rules';
 import { Session } from '../src/core/session';
 import type { LevelData, Module } from '../src/core/types';
 
@@ -298,9 +298,39 @@ describe('cracked floor', () => {
     s.command(0, right);
     s.command(0, left);
     expect(s.state.robots[0].x).toBe(2);
-    s.undo();
-    expect(s.state.robots[0].x).toBe(1);
+    s.undo(); // past the step on the crack, all the way back to before it
+    expect(s.state.robots[0].x).toBe(0);
     expect(s.state.broken).toEqual([]);
+  });
+
+  it('gives way under a full-sized robot that stays on it, for good', () => {
+    const s = new Session(level(['1x..', '2...']));
+    expect(crackingRobot(s.board, s.state)).toBeNull();
+    s.command(0, right);
+    expect(crackingRobot(s.board, s.state)).toEqual({ robot: 0, x: 1, y: 0 });
+    s.collapse();
+    expect(s.state.lost).toBe('fall');
+    expect(s.canUndo).toBe(false);
+  });
+
+  it('holds a small robot', () => {
+    const s = new Session(level(['1mx.', '2...']));
+    s.command(0, right);
+    s.command(0, right);
+    expect(crackingRobot(s.board, s.state)).toBeNull();
+    s.collapse();
+    expect(s.state.lost).toBeNull();
+  });
+
+  it('still holds a robot that pushes a box off it and follows', () => {
+    const s = new Session(level(['1$x..', '2....']));
+    s.command(0, right); // the box onto the crack
+    s.command(0, right); // on, with the robot right behind
+    expect(s.state.robots[0].x).toBe(2);
+    expect(s.state.broken).toEqual([]);
+    expect(crackingRobot(s.board, s.state)?.robot).toBe(0);
+    s.command(0, right);
+    expect(s.state.broken).toEqual([2]);
   });
 });
 

@@ -13,7 +13,7 @@ export interface Robot extends Pos {
   module: Module;
   /** On the other robot's back: shares its position and cannot do anything. */
   carried: boolean;
-  /** Shrunk: fits in vents and is too light to break floors, too weak to push or use modules. */
+  /** Shrunk: fits in narrow passages and is too light to break floors, too weak to push or use modules. */
   small: boolean;
 }
 
@@ -69,7 +69,7 @@ export interface State {
   doused: number[];
   broken: number[];
   /** Set when a robot has been destroyed. Only undo and restart help then. */
-  lost: 'fire' | 'laser' | null;
+  lost: 'fire' | 'laser' | 'fall' | null;
 }
 
 export interface LevelData {

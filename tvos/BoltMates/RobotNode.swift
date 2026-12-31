@@ -87,6 +87,11 @@ final class RobotNode: PieceNode {
         turn(to: robot.dir)
     }
 
+    /// Trembles while the floor under it is about to give way. `strength` is in points.
+    func shake(_ strength: Double) {
+        scaler.position.x = CGFloat(sin(CACurrentMediaTime() * 45) * strength * 0.035)
+    }
+
     /// Both treads roll forwards.
     func roll(for duration: TimeInterval) {
         animate(tread: 0, forwards: 1, duration: duration)

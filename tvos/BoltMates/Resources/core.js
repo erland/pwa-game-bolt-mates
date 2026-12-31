@@ -108,6 +108,32 @@ var BoltMates = (function(exports) {
 			broken: [...state.broken, indexOf(board, p)].sort((a, b) => a - b)
 		};
 	}
+	/** How long a cracked floor holds a full-sized robot that stands still on it. */
+	var CRACK_MS = 1500;
+	/**
+	* The robot that a cracked floor is about to give way under, if any. The core has no clock: whoever
+	* shows the game calls `collapse` if the robot is still there after `CRACK_MS`.
+	*/
+	function crackingRobot(board, state) {
+		if (state.lost) return null;
+		const i = state.robots.findIndex((r) => !r.small && !r.carried && kindAt(board, state, r) === "crack");
+		return i < 0 ? null : {
+			robot: i,
+			x: state.robots[i].x,
+			y: state.robots[i].y
+		};
+	}
+	/** The floor gives way under the robot that stayed too long. */
+	function collapse$1(board, state) {
+		const at = crackingRobot(board, state);
+		if (!at) return state;
+		const broken = [...state.broken, indexOf(board, at)].sort((a, b) => a - b);
+		return {
+			...state,
+			broken,
+			lost: "fall"
+		};
+	}
 	/** The other end of a teleport, if there is room there. */
 	function teleportFrom(board, state, p) {
 		if (kindAt(board, state, p) !== "teleport") return null;
@@ -146,15 +172,16 @@ var BoltMates = (function(exports) {
 	}
 	/**
 	* Send a box that has room in front of it one tile, and on for as long as it is on ice, or until
-	* something is in the way if a piston punched it.
+	* something is in the way if a piston punched it. A `followed` box has a robot coming right behind it,
+	* so a cracked floor where it started does not get the chance to fall in between them.
 	*/
-	function sendBox(board, state, i, dir, punched) {
+	function sendBox(board, state, i, dir, punched, followed = false) {
 		let next = state;
-		for (;;) {
+		for (let first = true;; first = false) {
 			const from = next.boxes[i];
 			const to = step(from, dir);
 			if (!freeForBox(board, next, to, from)) return next;
-			const landed = land(board, withBox(leave(board, next, from), i, to), i);
+			const landed = land(board, withBox(first && followed ? next : leave(board, next, from), i, to), i);
 			next = landed.state;
 			if (landed.stopped || !(punched || kindAt(board, next, to) === "ice")) return next;
 		}
@@ -201,7 +228,7 @@ var BoltMates = (function(exports) {
 		let next = turned;
 		if (box >= 0) {
 			if (robot.small || !freeForBox(board, state, step(target, dir), state.boxes[box])) return turned;
-			next = sendBox(board, next, box, dir, false);
+			next = sendBox(board, next, box, dir, false, true);
 		}
 		next = walk(board, next, i, dir);
 		const rider = next.robots[1 - i];
@@ -518,10 +545,19 @@ var BoltMates = (function(exports) {
 			this.state = next;
 			return true;
 		}
-		/** A destroyed robot cannot be undone: the level has to be played again. */
+		/** A cracked floor gives way; see `crackingRobot`. */
+		collapse() {
+			this.state = collapse$1(this.board, this.state);
+		}
+		/**
+		* A destroyed robot cannot be undone: the level has to be played again. States with a robot on a
+		* cracked floor are passed over, so that undo never drops anyone into a countdown.
+		*/
 		undo() {
 			if (this.state.lost) return;
-			this.state = this.history.pop() ?? this.state;
+			let previous = this.history.pop();
+			while (previous && this.history.length && crackingRobot(this.board, previous)) previous = this.history.pop();
+			this.state = previous ?? this.state;
 		}
 		/** Restarting is itself undoable, so a stray button press costs nothing. Not after a loss. */
 		restart() {
@@ -657,7 +693,7 @@ var BoltMates = (function(exports) {
 		{
 			id: "09",
 			name: "Krymparen",
-			hint: "Maskinen krymper en robot, eller gör den stor igen. Små kommer genom ventiler men orkar ingenting.",
+			hint: "Maskinen krymper en robot, eller gör den stor igen. Små kommer genom smala gångar men orkar ingenting.",
 			modules: ["none", "none"],
 			rows: [
 				"###########",
@@ -686,7 +722,7 @@ var BoltMates = (function(exports) {
 		{
 			id: "11",
 			name: "Sprickorna",
-			hint: "Sprucket golv rasar när något tungt har passerat. En liten robot väger nästan inget.",
+			hint: "Sprucket golv håller inte för en stor robot som stannar, och rasar efter den. En liten väger nästan inget.",
 			modules: ["none", "none"],
 			rows: [
 				"###########",
@@ -755,6 +791,8 @@ var BoltMates = (function(exports) {
 			boxes: state.boxes,
 			beams: laserBeams(board, state),
 			lost: state.lost,
+			cracking: crackingRobot(board, state),
+			crackTime: CRACK_MS / 1e3,
 			solved: session.solved,
 			canUndo: session.canUndo
 		});
@@ -774,6 +812,11 @@ var BoltMates = (function(exports) {
 		});
 		return view();
 	}
+	/** Called when a robot has stood on a cracked floor for too long. */
+	function collapse() {
+		session.collapse();
+		return view();
+	}
 	function undo() {
 		session.undo();
 		return view();
@@ -782,6 +825,7 @@ var BoltMates = (function(exports) {
 		session.restart();
 		return view();
 	}
+	exports.collapse = collapse;
 	exports.command = command;
 	exports.levels = levels;
 	exports.load = load;
