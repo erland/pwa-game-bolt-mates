@@ -95,8 +95,9 @@ Uppdatera alla dessa:
 - Swift kan inte byggas på Linux. Verifiera med workflowet **tvOS**: det körs vid pull requests
   och `main` när Swift-sidan har ändrats, vid taggar `v*` och för hand (`workflow_dispatch`).
   En ren bana eller regeländring startar det inte automatiskt.
-- Vill du se tvOS-grafiken utan Mac: starta workflowet med `log_screenshots`, så skrivs små
-  skärmbilder ut i loggen som `SCREENSHOT <namn> <base64 jpg>`.
+- Skärmbilder tas bara vid taggar `v*` och när man ber om det, eftersom de fördubblar tiden.
+- Vill du se tvOS-grafiken utan Mac: starta workflowet med `log_screenshots`, så tas bilderna och
+  små versioner skrivs ut i loggen som `SCREENSHOT <namn> <base64 jpg>`.
 - GitHub saknar ibland lediga macOS-maskiner. Ett jobb utan körda steg säger inget om koden;
   kör om det. Maskintypen kan bytas med repovariabeln `MAC_RUNNER`.
 - Workflowet **Test and deploy** kör på Linux vid varje push och publicerar `main` till GitHub Pages.

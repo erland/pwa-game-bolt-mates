@@ -28,6 +28,10 @@ on:
       - '.github/workflows/tvos.yml'
   workflow_dispatch:
     inputs:
+      screenshots:
+        description: Take screenshots in the simulator
+        type: boolean
+        default: false
       log_screenshots:
         description: Also print small screenshots in the log (base64)
         type: boolean
@@ -44,6 +48,10 @@ jobs:
   build:
     runs-on: ${{ vars.MAC_RUNNER || 'macos-15-intel' }}
     timeout-minutes: 30
+    env:
+      # They take as long as the rest of the job, so only when asked for and on release tags. The
+      # tests already launch the app and draw every level.
+      SCREENSHOTS: ${{ inputs.screenshots || inputs.log_screenshots || startsWith(github.ref, 'refs/tags/') }}
     steps:
       - uses: actions/checkout@v5
       - name: Pick a simulator
@@ -59,6 +67,7 @@ jobs:
           xcodebuild build -project tvos/BoltMates.xcodeproj -scheme BoltMates -configuration Release \
             -destination 'generic/platform=tvOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO
       - name: Screenshots from the simulator
+        if: env.SCREENSHOTS == 'true'
         run: |
           mkdir screenshots
           xcrun simctl bootstatus "$UDID" -b
@@ -92,6 +101,7 @@ jobs:
             echo "SCREENSHOT $(basename "$f" .png) $(base64 -i small.jpg | tr -d '\n')"
           done
       - uses: actions/upload-artifact@v4
+        if: env.SCREENSHOTS == 'true'
         with:
           name: screenshots
           path: screenshots
