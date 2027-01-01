@@ -67,6 +67,7 @@ Kör `npm test` och `npm run build` före commit.
 ## Lägga till en bana
 
 1. Skapa `src/levels/NN-namn.json`. Teckenförklaringen finns överst i `src/core/level.ts`.
+   Banan ska ha sten (`#`) runt hela kanten, även utanför lasrar och mottagare. Ett test kontrollerar det.
 2. Lägg till den i `src/levels/index.ts`.
 3. Lägg till en lösning i `tvos/BoltMatesTests/solutions.json`, i samma ordning som banorna.
    Varje drag är robot (`0`/`1`) och `u`, `d`, `l`, `r`, `a` (Använd), `w` (vänta tills de
