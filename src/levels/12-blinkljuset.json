@@ -4,6 +4,7 @@
   "hint": "Lasern går i takt. Rulla förbi medan den är släckt. Den flimrar till innan den tänds.",
   "modules": ["none", "none"],
   "rows": [
+    "#############",
     "###W#####W###",
     "#1....A.b..*#",
     "###.#####.###",

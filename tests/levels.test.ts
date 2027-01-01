@@ -172,3 +172,12 @@ describe('Isstrålen', () => {
     expect(solve(board, state, (_, __, s) => s.command.type !== 'action')).toBeNull();
   });
 });
+
+describe('the frame', () => {
+  it.each(LEVELS)('of $name is stone all the way round', ({ rows }) => {
+    const width = Math.max(...rows.map((r) => r.length));
+    const grid = rows.map((r) => r.padEnd(width));
+    const edge = [grid[0], grid.at(-1)!, ...grid.flatMap((r) => [r[0], r[width - 1]])].join('');
+    expect(edge).toMatch(/^#+$/);
+  });
+});

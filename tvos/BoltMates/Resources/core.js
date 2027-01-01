@@ -1044,13 +1044,13 @@ var BoltMates = (function(exports) {
 			hint: "Plattan öppnar dörr D men tänder lasern. Glas släpper igenom ljuset.",
 			modules: ["none", "none"],
 			rows: [
-				"###########",
-				"#2......###",
-				"#..G.$..###",
-				">......D*##",
-				"###########",
-				"#1..3..*###",
-				"###########"
+				"############",
+				"##2......###",
+				"##..G.$..###",
+				"#>......D*##",
+				"############",
+				"##1..3..*###",
+				"############"
 			]
 		},
 		{
@@ -1101,6 +1101,7 @@ var BoltMates = (function(exports) {
 			hint: "Lasern går i takt. Rulla förbi medan den är släckt. Den flimrar till innan den tänds.",
 			modules: ["none", "none"],
 			rows: [
+				"#############",
 				"###W#####W###",
 				"#1....A.b..*#",
 				"###.#####.###",
@@ -1129,11 +1130,13 @@ var BoltMates = (function(exports) {
 			hint: "Använd vrider en spegel. Ljus på mottagaren räknas som en nedtryckt knapp.",
 			modules: ["none", "none"],
 			rows: [
-				"####Y########",
-				"#3......#a.*#",
-				"#.......A...#",
-				">.\\.....#..*#",
-				"#1.2....#####"
+				"##############",
+				"#####Y########",
+				"##3......#a.*#",
+				"##.......A...#",
+				"#>.\\.....#..*#",
+				"##1.2....#####",
+				"##############"
 			]
 		},
 		{
