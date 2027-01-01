@@ -3,6 +3,7 @@ import { HOLD_MS } from './input/repeater';
 import { play, setSoundEnabled, stop, unlockAudio } from './audio';
 import { apply, beltTime, BLINK_WARN_MS, blinkTime, canUse, CRACK_MS, crackingRobot, DELTA } from './core/rules';
 import { Session } from './core/session';
+import { howToPlay, Tutor, type Device } from './core/tutorial';
 import type { Dir, Pos, Robot } from './core/types';
 import type { InputAction } from './input/actions';
 import { connectedGamepads, createGamepadPoller } from './input/gamepad';
@@ -44,7 +45,11 @@ let pads = store.get('pads') === '1';
 let sound = store.get('sound') !== '0';
 setSoundEnabled(sound);
 let levelIndex = Math.min(Number(store.get('level') ?? 0) || 0, LEVELS.length - 1);
-let session = new Session(LEVELS[levelIndex]);
+const tutor = new Tutor();
+tutor.load((store.get('tips') ?? '').split(',').filter(Boolean));
+let session = new Session(LEVELS[levelIndex], tutor);
+/** What was last played with, so that the tips name the right buttons. */
+let device: Device = matchMedia('(pointer: coarse)').matches ? 'touch' : 'keyboard';
 let active = 0;
 
 const canPlayTwo = () => connectedGamepads().length >= 2;
@@ -104,7 +109,7 @@ function load(index: number): void {
   levelIndex = index;
   store.set('level', String(index));
   store.set('started', '1');
-  session = new Session(LEVELS[index]);
+  session = new Session(LEVELS[index], tutor);
   blinked = rolled = 0;
   active = 0;
   close();
@@ -142,7 +147,11 @@ function refresh(): void {
   // The on-screen buttons are for one player: two players have a gamepad each.
   app.classList.toggle('pads', pads && !coop() && app.classList.contains('touch'));
   $('#title').textContent = `${levelIndex + 1}. ${session.board.name}`;
-  $('#hint').textContent = session.board.hint;
+  // A tip for a new player takes the place of the level's hint while it shows.
+  const tip = tutor.tip(session.board, session.state, coop() ? [0, 1] : [active], coop(), device);
+  store.set('tips', tutor.list.join(','));
+  $('#hint').textContent = tip ?? session.board.hint;
+  $('#hint').classList.toggle('tip', !!tip);
   $('#status').replaceChildren(...session.state.robots.map(statusItem));
   $<HTMLButtonElement>('[data-do="action"]').disabled = !canUse(session.board, session.state, active);
 }
@@ -237,6 +246,22 @@ function padsButtons(redraw: () => void): [string, () => void][] {
   return [[`Skärmknappar: ${pads ? 'på' : 'av'}`, toggle]];
 }
 
+function helpScreen(back: () => void): void {
+  open({
+    title: 'Så spelar man',
+    text: howToPlay(device).join('\n'),
+    back,
+    buttons: [
+      ['Tillbaka', back],
+      ['Visa tipsen igen', () => {
+        tutor.load([]);
+        refresh();
+        back();
+      }],
+    ],
+  });
+}
+
 function titleScreen(): void {
   const started = store.get('started') === '1';
   const buttons: [string, () => void][] = started
@@ -254,6 +279,7 @@ function titleScreen(): void {
     buttons: [
       ...buttons,
       ['Välj bana', () => levelSelect(titleScreen)],
+      ['Så spelar man', () => helpScreen(titleScreen)],
       ...playersButtons(titleScreen),
       soundButton(titleScreen),
       ...padsButtons(titleScreen),
@@ -282,6 +308,7 @@ function menu(): void {
     buttons: [
       ['Fortsätt', close],
       ['Välj bana', () => levelSelect(menu)],
+      ['Så spelar man', () => helpScreen(menu)],
       ...playersButtons(menu),
       soundButton(menu),
       ...padsButtons(menu),
@@ -365,7 +392,10 @@ function handle(input: InputAction): void {
       session.sounds.forEach((name) => play(name));
       break;
     case 'switch':
-      if (!coop()) active = 1 - active;
+      if (!coop()) {
+        active = 1 - active;
+        tutor.switched();
+      }
       break;
     case 'back':
       return;
@@ -425,7 +455,15 @@ function swipe(x: number, y: number, dir: Dir): void {
 }
 
 const touches = bindTouch(app, canvas, handle, tap, swipe);
-const pollGamepads = createGamepadPoller(handle, () => {
+window.addEventListener('keydown', () => (device = 'keyboard'), true);
+window.addEventListener('pointerdown', (e) => {
+  if (e.pointerType === 'touch') device = 'touch';
+}, true);
+
+const pollGamepads = createGamepadPoller((input) => {
+  device = 'gamepad';
+  handle(input);
+}, () => {
   if (!menuOpen()) return false;
   (document.activeElement as HTMLElement | null)?.click();
   return true;

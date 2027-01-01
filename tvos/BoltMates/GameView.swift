@@ -120,3 +120,9 @@ struct Robot: Decodable {
 
     var position: GridPoint { GridPoint(x: x, y: y) }
 }
+
+/// A short tip for a new player, and the tips seen so far, to be stored.
+struct Tip: Decodable {
+    let text: String?
+    let seen: [String]
+}

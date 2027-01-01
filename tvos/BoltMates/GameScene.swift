@@ -57,6 +57,7 @@ final class GameScene: SKScene {
         addChild(titleLabel)
         addChild(hintLabel)
 
+        core.loadTips(UserDefaults.standard.string(forKey: "tips") ?? "")
         game = core.load(level: UserDefaults.standard.integer(forKey: "level"))
         refresh()
         // `-level` and `-screen end` go straight there, for screenshots and testing.
@@ -207,7 +208,15 @@ final class GameScene: SKScene {
         // Setting a label draws it anew, even with the same text.
         let title = "\(game.index + 1). \(game.name)"
         if titleLabel.text != title { titleLabel.text = title }
-        if hintLabel.text != game.hint { hintLabel.text = game.hint }
+        // A tip for a new player takes the place of the level's hint while it shows.
+        let tip = core.tip(active: active, coop: isCoop, device: device)
+        let seen = tip.seen.joined(separator: ",")
+        if UserDefaults.standard.string(forKey: "tips") != seen { UserDefaults.standard.set(seen, forKey: "tips") }
+        let hint = tip.text ?? game.hint
+        if hintLabel.text != hint {
+            hintLabel.fontColor = tip.text == nil ? Palette.dimText : Palette.confetti
+            hintLabel.text = hint
+        }
         board.show(game, active: isCoop ? [0, 1] : [active], fitting: CGSize(width: 1720, height: 720))
         status.show(game.robots, active: isCoop ? nil : active)
     }
@@ -233,7 +242,10 @@ final class GameScene: SKScene {
             game = core.use(robot: robot(player))
             sounds.play(game.sounds)
         case .switchRobot:
-            if !isCoop { active = 1 - active }
+            if !isCoop {
+                active = 1 - active
+                core.switched()
+            }
         case .back:
             return
         case .restart:
@@ -319,6 +331,8 @@ final class GameScene: SKScene {
         }
         let soundIndex = items.count
         items.append(soundItem { [weak self] in self?.showTitleScreen(focus: soundIndex) })
+        let helpIndex = items.count
+        items.append(helpItem { [weak self] in self?.showTitleScreen(focus: helpIndex) })
         open(MenuNode(
             title: "Bolt Mates", items: items, focus: focus, footer: controlsHelp, size: size,
             full: true, text: "Två små robotar. En nedstängd fabrik."
@@ -352,6 +366,8 @@ final class GameScene: SKScene {
             },
             MenuNode.Item(title: "Välj bana") { [weak self] in self?.showLevelSelect(fromTitle: false) },
         ]
+        let helpIndex = items.count
+        items.append(helpItem { [weak self] in self?.showPauseMenu(focus: helpIndex) })
         if input.canPlayTwo {
             let playersIndex = items.count
             items.append(playersItem { [weak self] in self?.showPauseMenu(focus: playersIndex) })
@@ -398,6 +414,28 @@ final class GameScene: SKScene {
             full: true,
             text: "Ni klarade alla \(core.levelNames.count) banorna. Tack för att ni spelade – fler banor kommer."
         ))
+    }
+
+    private var device: String { input.hasGamepad ? "gamepad" : "remote" }
+
+    private func helpItem(back: @escaping () -> Void) -> MenuNode.Item {
+        MenuNode.Item(title: "Så spelar man") { [weak self] in self?.showHelp(back: back) }
+    }
+
+    private func showHelp(back: @escaping () -> Void) {
+        open(MenuNode(
+            title: "Så spelar man",
+            items: [
+                MenuNode.Item(title: "Tillbaka", choose: back),
+                MenuNode.Item(title: "Visa tipsen igen") { [weak self] in
+                    self?.core.loadTips("")
+                    self?.refresh()
+                    back()
+                },
+            ],
+            footer: "", size: size, lines: core.help(device: device), back: back
+        ))
+        redrawMenu = { [weak self] in self?.showHelp(back: back) }
     }
 
     private var controlsHelp: String {

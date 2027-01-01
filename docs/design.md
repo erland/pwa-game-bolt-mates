@@ -222,3 +222,10 @@ Alla steg (banfil, ordning, lösning, tester, CI och bantabellen) står i
 
 `npm test` visar att banan går att lösa. `solve(board, state, allow)` kan förbjuda vissa drag
 för att bevisa att ett visst knep verkligen krävs, se `tests/levels.test.ts`.
+
+## Hjälp för nya spelare
+
+Korta tips ersätter banans ledtext medan de visas, ett i taget. De finns i `src/core/tutorial.ts`,
+så att webben och tvOS säger samma sak. Ett tips om att göra något försvinner när det är gjort,
+övriga efter tio drag. Vilka som setts sparas. Menyvalet **Så spelar man** sammanfattar och kan visa
+tipsen igen. Tipsen och **Så spelar man** är de enda texter som nämner knappar på en viss enhet.

@@ -18,7 +18,7 @@ final class MenuNode: SKNode {
 
     /// `full` is the look of the title and end screens: covering the board, with the two robots.
     init(title: String, items: [Item], focus: Int = 0, footer: String, size: CGSize,
-         full: Bool = false, text: String = "", back: (() -> Void)? = nil) {
+         full: Bool = false, text: String = "", lines: [String] = [], back: (() -> Void)? = nil) {
         self.items = items
         self.focus = min(max(focus, 0), items.count - 1)
         self.back = back
@@ -34,7 +34,8 @@ final class MenuNode: SKNode {
 
         let columns = items.count > rows ? 2 : 1
         let spacing = min(96, (full ? 420 : 700) / CGFloat(rows))
-        let top = full ? -40 : spacing * CGFloat(rows - 1) / 2 - 20
+        // Lines of text push the buttons further down.
+        let top = !lines.isEmpty ? -160 : full ? -40 : spacing * CGFloat(rows - 1) / 2 - 20
         if full {
             for (number, x) in [CGFloat(-90), 90].enumerated() {
                 let bot = robot(number: number)
@@ -44,7 +45,10 @@ final class MenuNode: SKNode {
             addChild(label(title, size: 96, color: Palette.text, y: 190))
             addChild(label(text, size: 34, color: Palette.dimText, y: 90))
         } else {
-            addChild(label(title, size: 64, color: Palette.text, y: top + 130))
+            addChild(label(title, size: 64, color: Palette.text, y: lines.isEmpty ? top + 130 : 370))
+        }
+        for (i, line) in lines.enumerated() {
+            addChild(label(line, size: 34, color: Palette.text, y: 260 - CGFloat(i) * 60))
         }
         for (i, item) in items.enumerated() {
             let button = SKShapeNode(rectOf: CGSize(width: 640, height: spacing - 16), cornerRadius: 18)
