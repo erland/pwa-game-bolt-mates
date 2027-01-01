@@ -2,7 +2,13 @@ import SpriteKit
 
 /// What each robot can do right now, in a row under the board.
 final class StatusNode: SKNode {
+    private var shown = ""
+
     func show(_ robots: [Robot], active: Int?) {
+        // Building it again takes time, so only when something in it has changed.
+        let next = robots.map { "\($0.module) \($0.carried) \($0.small)" }.joined(separator: "|") + "|\(active ?? -1)"
+        guard next != shown else { return }
+        shown = next
         removeAllChildren()
         for (i, robot) in robots.enumerated() {
             let item = item(for: robot, number: i, active: active == i)

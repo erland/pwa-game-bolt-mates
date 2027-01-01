@@ -4,7 +4,7 @@ export const STEP_MS = 1000 / 6;
 export const HOLD_MS = 220;
 
 interface Held {
-  fire: () => void;
+  fire: (first: boolean) => void;
   wait: number;
 }
 
@@ -15,11 +15,11 @@ interface Held {
 export class Repeater {
   private readonly held = new Map<string, Held>();
 
-  press(id: string, fire: () => void): void {
+  press(id: string, fire: (first: boolean) => void): void {
     if (this.held.has(id)) return;
     // Registered before firing, so that `fire` may release it again (a menu opening, say).
     this.held.set(id, { fire, wait: HOLD_MS });
-    fire();
+    fire(true);
   }
 
   update(dt: number): void {
@@ -30,7 +30,7 @@ export class Repeater {
       if (key.wait > 0.5) continue;
       // What is left over counts towards the next step, so the pace does not drift.
       key.wait = Math.max(0, key.wait + STEP_MS);
-      key.fire();
+      key.fire(false);
     }
   }
 

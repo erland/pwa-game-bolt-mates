@@ -68,7 +68,7 @@ export function createGamepadPoller(emit: Emit, onConfirm: () => boolean): (dt: 
         edge(
           dir,
           !!pad.buttons[index]?.pressed || stick === dir,
-          () => repeater.press(id, () => emit({ type: 'dir', player, dir })),
+          () => repeater.press(id, (first) => emit({ type: 'dir', player, dir, first })),
           () => repeater.release(id),
         );
       }

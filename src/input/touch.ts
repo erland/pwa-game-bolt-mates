@@ -23,7 +23,7 @@ export function bindTouch(
     const dir = el.dataset.dir as Dir | undefined;
     if (dir) {
       const id = String(e.pointerId);
-      repeater.press(id, () => emit({ type: 'dir', player, dir }));
+      repeater.press(id, (first) => emit({ type: 'dir', player, dir, first }));
       const release = (up: PointerEvent) => {
         if (up.pointerId !== e.pointerId) return;
         repeater.release(id);

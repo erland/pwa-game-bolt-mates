@@ -10,6 +10,10 @@ final class GameScene: SKScene {
     private let board = BoardNode()
     private let status = StatusNode()
     private let sounds = Sounds()
+    #if DEBUG
+    private var timing: TimingNode?
+    private var countedPresses = 0
+    #endif
     private let titleLabel = SKLabelNode(fontNamed: Fonts.bold)
     private let hintLabel = SKLabelNode(fontNamed: Fonts.regular)
     private var menu: MenuNode?
@@ -69,16 +73,33 @@ final class GameScene: SKScene {
             self?.redrawMenu?()
         }
         input.start()
+        #if DEBUG
+        // Launch argument: -timing YES
+        if UserDefaults.standard.bool(forKey: "timing") {
+            let node = TimingNode()
+            node.position = CGPoint(x: -size.width / 2 + 60, y: size.height / 2 - 60)
+            addChild(node)
+            timing = node
+        }
+        #endif
     }
 
     /// The core has no clock, so the countdown of a cracked floor runs here. It waits in menus.
     override func update(_ currentTime: TimeInterval) {
         let elapsed = min(currentTime - lastUpdate, 0.1)
+        #if DEBUG
+        timing?.frame(currentTime - lastUpdate)
+        #endif
         lastUpdate = currentTime
         guard game != nil else { return }
         // Held directions step first, so that the next roll starts in the same frame.
         input.update(elapsed)
-        board.advance(elapsed)
+        let moving = board.advance(elapsed)
+        #if DEBUG
+        timing?.motion(moving)
+        timing?.press(input.presses - countedPresses, from: input.source, after: input.gap)
+        countedPresses = input.presses
+        #endif
         mourn(elapsed)
         pulse(elapsed)
         convey(elapsed)
@@ -177,8 +198,10 @@ final class GameScene: SKScene {
 
     private func refresh() {
         guard game != nil else { return }
-        titleLabel.text = "\(game.index + 1). \(game.name)"
-        hintLabel.text = game.hint
+        // Setting a label draws it anew, even with the same text.
+        let title = "\(game.index + 1). \(game.name)"
+        if titleLabel.text != title { titleLabel.text = title }
+        if hintLabel.text != game.hint { hintLabel.text = game.hint }
         board.show(game, active: isCoop ? [0, 1] : [active], fitting: CGSize(width: 1720, height: 720))
         status.show(game.robots, active: isCoop ? nil : active)
     }
@@ -191,7 +214,13 @@ final class GameScene: SKScene {
         // Solo, every device steers the active robot. With two players, each steers their own.
         let robot = { (player: Int) in self.isCoop ? player : self.active }
         switch action {
-        case let .direction(player, direction):
+        case let .direction(player, direction, first):
+            #if DEBUG
+            let started = CACurrentMediaTime()
+            defer { timing?.step(CACurrentMediaTime() - started) }
+            #endif
+            // Rolls until the repeat takes over, so that holding carries on without a stop.
+            if first { board.pace = Repeater.hold }
             game = core.move(robot: robot(player), direction)
             sounds.play(game.sounds)
         case let .use(player):
@@ -208,6 +237,7 @@ final class GameScene: SKScene {
             return
         }
         refresh()
+        board.pace = Repeater.step
         showOutcome()
     }
 
@@ -231,7 +261,7 @@ final class GameScene: SKScene {
 
     private func handleInMenu(_ menu: MenuNode, _ action: InputAction) {
         switch action {
-        case let .direction(_, direction):
+        case let .direction(_, direction, _):
             menu.moveFocus(direction)
         case .use:
             menu.choose()

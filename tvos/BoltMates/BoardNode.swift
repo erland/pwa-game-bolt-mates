@@ -6,6 +6,9 @@ final class BoardNode: SKNode {
     private let beamLayer = SKNode()
     private let laserLayer = SKNode()
     private let comingLayer = SKNode()
+    private var shownLasers = ""
+    /// Time per square for what moves next.
+    var pace = Repeater.step
     private let lightLayer = SKNode()
     private var lightNodes: [Int: SKSpriteNode] = [:]
     private var tileNodes: [Int: (key: String, node: SKNode)] = [:]
@@ -48,6 +51,7 @@ final class BoardNode: SKNode {
             doorNodes = [:]
             lightLayer.removeAllChildren()
             lightNodes = [:]
+            shownLasers = ""
             (robotNodes + boxNodes).forEach { $0.removeFromParent() }
             robotNodes = view.robots.indices.map { RobotNode(number: $0, side: side) }
             robotNodes.forEach(addChild)
@@ -148,26 +152,42 @@ final class BoardNode: SKNode {
             node.position = target
             return 0
         }
-        return Repeater.step * Double(max(dx, dy) / side)
+        // Ice and pistons send things several squares, which keep the ordinary speed.
+        node.pace = max(dx, dy) > side * 1.01 ? Repeater.step : pace
+        return node.pace * Double(max(dx, dy) / side)
     }
 
     /// Rolls every piece towards its square at one speed, so that a step that follows another
     /// carries on without a stop.
-    func advance(_ elapsed: TimeInterval) {
-        let limit = side * CGFloat(elapsed / Repeater.step)
+    /// True if a robot moved more than a little.
+    @discardableResult
+    func advance(_ elapsed: TimeInterval) -> Bool {
+        var moving = false
         for node in robotNodes + boxNodes {
+            let limit = side * CGFloat(elapsed / node.pace)
             guard let target = node.target else { continue }
+            if node is RobotNode, max(abs(target.x - node.position.x), abs(target.y - node.position.y)) > limit / 2 {
+                moving = true
+            }
             node.position.x += max(-limit, min(limit, target.x - node.position.x))
             node.position.y += max(-limit, min(limit, target.y - node.position.y))
         }
+        return moving
     }
+
+    private static let dot = SKTexture(image: UIGraphicsImageRenderer(size: CGSize(width: 64, height: 64)).image { context in
+        context.cgContext.setFillColor(UIColor.white.cgColor)
+        context.cgContext.fillEllipse(in: CGRect(x: 0, y: 0, width: 64, height: 64))
+    })
 
     /// Dust behind a robot that starts to roll.
     private func puff(at start: CGPoint) {
         for x in [CGFloat(-0.2), 0.2] {
-            let dust = SKShapeNode(circleOfRadius: side * 0.07)
-            dust.fillColor = Palette.dust
-            dust.strokeColor = .clear
+            // One shared picture; a shape node of its own for every puff is slow.
+            let dust = SKSpriteNode(texture: Self.dot, size: CGSize(width: side * 0.14, height: side * 0.14))
+            dust.color = Palette.dust.withAlphaComponent(1)
+            dust.colorBlendFactor = 1
+            dust.alpha = Palette.dust.cgColor.alpha
             dust.position = CGPoint(x: start.x + x * side, y: start.y - side * 0.3)
             dust.zPosition = 2.5
             addChild(dust)
@@ -434,6 +454,11 @@ final class BoardNode: SKNode {
 
     /// A red beam with a hot core.
     private func drawLasers(_ view: GameView) {
+        // Only when the light has changed; most steps leave it as it was.
+        let mark = { (b: Beam) in "\(b.x),\(b.y),\(b.horizontal),\(b.half?.rawValue ?? "")" }
+        let next = "\(side) \(view.coming.map(mark)) \(view.beams.map(mark))"
+        guard next != shownLasers else { return }
+        shownLasers = next
         comingLayer.removeAllChildren()
         for beam in view.coming {
             comingLayer.addChild(light(beam, width: 0.09, color: Palette.laser))

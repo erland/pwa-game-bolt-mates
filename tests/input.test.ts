@@ -50,3 +50,13 @@ describe('a stick', () => {
     expect(stickDirection(0.3, 0.9, 'right')).toBe('down');
   });
 });
+
+describe('a press', () => {
+  it('says which step it begins with', () => {
+    const repeater = new Repeater();
+    const firsts: boolean[] = [];
+    repeater.press('a', (first) => firsts.push(first));
+    repeater.update(HOLD_MS);
+    expect(firsts).toEqual([true, false]);
+  });
+});

@@ -40,11 +40,13 @@ def mix(parts, d):
     return out
 def decay(x, tau): return x*np.exp(-t(len(x)/SR)[:len(x)]/tau)
 
-def kor():   # treads: a low motor and a few soft ticks
-    d = 0.16
-    motor = sweep(d, 85, 105, 'tri')*env(int(SR*d), .02, .06)
-    ticks = [(0.008+i*0.036, decay(noise(.02, 900, 3200), .005), .5) for i in range(4)]
-    return mix([(0, motor, .55), (0, noise(d, 150, 700)*env(int(SR*d), .02, .06), .25)] + ticks, d)
+def kor():   # treads: an even, soft rolling that joins up with the next step's
+    d = 1/6                                  # as long as a step, see the repeater
+    n = int(SR*d); e = env(n, .02, .02)
+    motor = (np.sin(2*np.pi*72*t(d)) + .35*np.sin(2*np.pi*144*t(d)))*e   # whole periods
+    rumble = noise(d, 120, 600)*e
+    ticks = [(d/8 + i*d/4, decay(noise(.015, 600, 2000), .004), .16) for i in range(4)]
+    return mix([(0, motor, .55), (0, rumble, .3)] + ticks, d)
 def knuff():  # thud, then a crate scraping along
     d = 0.3
     thud = decay(sweep(.18, 150, 55), .05)
@@ -199,7 +201,7 @@ def ras():     # a cracked floor falling in behind a robot
 # name: (sound, loudest sample, random state, silence first). The silence before a death is the time
 # it takes to roll into what kills.
 SOUNDS = {
-    'kor': (kor, 0.35, 208745520555909116978795849195383758904, 0),
+    'kor': (kor, 0.26, 208745520555909116978795849195383758904, 0),
     'knuff': (knuff, 0.7, 161872383014622975418833047048094379060, 0),
     'magnet': (magnet, 0.55, 261117459875237451554875221905152523519, 0),
     'kolv': (kolv, 0.7, 1319131354029547306865082925422347551, 0),
