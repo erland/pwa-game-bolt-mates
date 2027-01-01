@@ -60,3 +60,15 @@ describe('a press', () => {
     expect(firsts).toEqual([true, false]);
   });
 });
+
+describe('letting go', () => {
+  it('is told once, and only for what was held', () => {
+    let count = 0;
+    const repeater = new Repeater(() => count++);
+    repeater.press('a', () => {});
+    repeater.release('b');
+    repeater.release('a');
+    repeater.release('a');
+    expect(count).toBe(1);
+  });
+});

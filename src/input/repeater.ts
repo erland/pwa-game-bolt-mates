@@ -1,7 +1,7 @@
 /** How long a piece takes to roll one square, and so the time between steps while held. */
 export const STEP_MS = 1000 / 6;
 /** How long a direction has to be held before it repeats, so that a tap is one step. */
-export const HOLD_MS = 220;
+export const HOLD_MS = 300;
 
 interface Held {
   fire: (first: boolean) => void;
@@ -14,6 +14,8 @@ interface Held {
  */
 export class Repeater {
   private readonly held = new Map<string, Held>();
+
+  constructor(private readonly letGo: () => void = () => {}) {}
 
   press(id: string, fire: (first: boolean) => void): void {
     if (this.held.has(id)) return;
@@ -35,7 +37,7 @@ export class Repeater {
   }
 
   release(id: string): void {
-    this.held.delete(id);
+    if (this.held.delete(id)) this.letGo();
   }
 
   releaseAll(): void {

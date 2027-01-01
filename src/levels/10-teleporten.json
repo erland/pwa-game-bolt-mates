@@ -1,7 +1,7 @@
 {
   "id": "10",
   "name": "Teleporten",
-  "hint": "Teleporten fungerar bara när plats finns i andra änden.",
+  "hint": "Använd på teleporten skickar dig, och vänd mot den det som står där. Andra änden måste vara ledig.",
   "modules": ["none", "none"],
   "rows": [
     "############",

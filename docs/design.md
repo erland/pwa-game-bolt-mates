@@ -128,6 +128,8 @@ Webben och tvOS har samma flöde:
 ## Regler (nuvarande tolkning)
 
 - En robot går en ruta och kan knuffa **en** låda om rutan bakom är ledig.
+- Ett tryck i en ny riktning vänder bara roboten, så att man kan sikta utan att köra. Håller man in
+  börjar den gå efter en kort stund. Ett tryck på en ruta längre bort kör dit utan att vänta.
 - Går man mot något blockerat vänder sig roboten bara. Det räknas inte som ett drag.
 - En dörr mellan två väggar ritas som en skjutdörr. Kan den nås från fler håll ritas den som en
   kloss som sjunker ner i golvet. Reglerna är desamma.
@@ -151,7 +153,7 @@ Webben och tvOS har samma flöde:
   robot 2). Plattan öppnar samtidigt dörr D. Väggar, stängda dörrar, lådor och celler stoppar
   ljuset, men inte glaslådor (`G`). En robot i strålen förstörs.
 - **Blinkande laser** (`}` `{` `W` `M`): släckt i 2 sekunder, tänd i 2, om och om igen, och börjar
-  släckt. En tunn linje visar var den lyser, och flimrar strax innan den tänds. Den som står i strålen
+  släckt. Släckt syns ingen stråle; strax innan den tänds blinkar själva lasern. Den som står i strålen
   när den tänds förstörs. Annars stoppas ljuset som för andra lasrar. Tiden står still i menyer.
 - **Hiss** (`P` `Q` `R` `S` för knapp a–d): står i golvnivå, och är nere i tunnelnivå så länge
   knappen hålls ned. Den som står på hissen följer med.
@@ -171,7 +173,9 @@ Webben och tvOS har samma flöde:
   eld slocknar. Strålen stoppas av väggar, lådor och robotar. Isen ligger kvar tills man börjar om.
 - **Krympmaskin** (`m`): varje gång en robot går dit byter den storlek. En liten robot kommer genom
   smala gångar (`:`) och bräcker inte sprucket golv, men kan inte knuffa eller använda sin modul.
-- **Teleport** (`o`, två stycken): den som går eller knuffas in kommer ut ur den andra, om den är ledig.
+- **Teleport** (`o`, två stycken): **Använd** på plattan skickar roboten till den andra, och
+  **Använd** vänd mot en platta skickar det som står på den (en låda, en cell eller kollegan). Den
+  andra plattan måste vara ledig. Även en liten robot kan använda den.
 - **Sprucket golv** (`x`): rasar till en grop när en stor robot, en låda eller en cell lämnar det.
   Följer en robot direkt efter en skjuten låda håller golvet tills roboten lämnar det. En stor robot
   som står still på sprickan har 1,5 sekunder på sig, sedan rasar golvet och banan får börjas om.

@@ -35,7 +35,7 @@ export function stickDirection(x: number, y: number, held: Dir | null): Dir | nu
 
 /** Call the returned function every frame. The first pad is player 1, the second player 2. */
 export function createGamepadPoller(emit: Emit, onConfirm: () => boolean): (dt: number) => void {
-  const repeater = new Repeater();
+  const repeater = new Repeater(() => emit({ type: 'release' }));
   const down = new Set<string>();
   const sticks: (Dir | null)[] = [null, null];
 

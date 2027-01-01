@@ -13,7 +13,7 @@ export function bindTouch(
   tap: (x: number, y: number) => void,
   swipe: (x: number, y: number, dir: Dir) => void,
 ): Repeater {
-  const repeater = new Repeater();
+  const repeater = new Repeater(() => emit({ type: 'release' }));
 
   root.addEventListener('pointerdown', (e) => {
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-dir], [data-do]');

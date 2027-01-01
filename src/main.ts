@@ -1,4 +1,5 @@
 import './style.css';
+import { HOLD_MS } from './input/repeater';
 import { play, setSoundEnabled, stop, unlockAudio } from './audio';
 import { apply, beltTime, BLINK_WARN_MS, blinkTime, canUse, CRACK_MS, crackingRobot, DELTA } from './core/rules';
 import { Session } from './core/session';
@@ -340,6 +341,10 @@ function moveFocus(step: number): void {
 }
 
 function handle(input: InputAction): void {
+  if (input.type === 'release') {
+    renderer.hurry();
+    return;
+  }
   if (menuOpen()) {
     if (input.type === 'dir') moveFocus(input.dir === 'up' || input.dir === 'left' ? -1 : 1);
     else if (input.type === 'menu' || input.type === 'back') back?.();
@@ -351,8 +356,8 @@ function handle(input: InputAction): void {
   stopDriving(input.type === 'dir' || input.type === 'action' ? robot(input.player) : undefined);
   switch (input.type) {
     case 'dir':
-      if (input.first) renderer.startRolling();
-      session.command(robot(input.player), { type: 'move', dir: input.dir });
+      if (input.first) renderer.pace(HOLD_MS);
+      session.command(robot(input.player), { type: 'steer', dir: input.dir });
       session.sounds.forEach((name) => play(name));
       break;
     case 'action':
@@ -504,8 +509,10 @@ function convey(dt: number): void {
   }
   rolled += dt;
   if (rolled < time) return;
-  rolled = 0;
+  // What is left over counts towards the next tick, so that the things roll without a stop.
+  rolled -= time;
   if (!session.command(0, { type: 'tick' })) return;
+  renderer.pace(time);
   session.sounds.forEach((name) => play(name));
   afterInput();
 }

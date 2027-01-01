@@ -5,6 +5,8 @@ export type InputAction =
   /** `first` is the step a press begins with, before a held direction starts to repeat. */
   | { type: 'dir'; player: number; dir: Dir; first?: boolean }
   | { type: 'action'; player: number }
+  /** A held direction was let go. */
+  | { type: 'release' }
   | { type: 'switch' }
   /** Leaves a menu; does nothing while playing. */
   | { type: 'back' }

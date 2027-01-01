@@ -16,6 +16,9 @@ Spela: https://erland.github.io/tvos-game-bolt-mates/
 | Börja om | Share/View | R | Börja om |
 | Meny | Menu/Options | Esc | Meny |
 
+Ett tryck i en ny riktning vänder bara roboten; tryck igen, eller håll in, för att gå. På
+teleporten skickar **Använd** dig, och vänd mot den det som står där.
+
 Ett svep som börjar på en robot kör just den, och väljer den om man spelar ensam. Ett svep någon
 annanstans kör den valda. Ett tryck en bit bort kör den valda roboten rakt fram dit, längs den längsta
 riktningen, tills något stoppar. Den knuffar lådor på vägen men kör aldrig in i eld eller laser.

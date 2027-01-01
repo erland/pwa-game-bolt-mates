@@ -191,31 +191,47 @@ var BoltMates = (function(exports) {
 		};
 		return occupied(state, other) ? null : other;
 	}
-	/**
-	* A box or cell has just arrived on its tile: fire takes a crate (and goes out) and a teleport
-	* sends it on. Either way its journey ends there.
-	*/
+	/** A box or cell has just arrived on its tile: fire takes a crate (and goes out), ending its journey. */
 	function land(board, state, i) {
 		const at = state.boxes[i];
-		if (kindAt(board, state, at) === "fire") {
-			const doused = [...state.doused, indexOf(board, at)].sort((a, b) => a - b);
-			return {
-				state: {
-					...state,
-					boxes: state.boxes.filter((_, n) => n !== i),
-					doused
-				},
-				stopped: true
-			};
-		}
-		const other = teleportFrom(board, state, at);
-		return other ? {
-			state: withBox(state, i, other),
-			stopped: true
-		} : {
+		if (kindAt(board, state, at) !== "fire") return {
 			state,
 			stopped: false
 		};
+		const doused = [...state.doused, indexOf(board, at)].sort((a, b) => a - b);
+		return {
+			state: {
+				...state,
+				boxes: state.boxes.filter((_, n) => n !== i),
+				doused
+			},
+			stopped: true
+		};
+	}
+	/**
+	* The pad that "Använd" would send something from: the one the robot stands on, or else one right
+	* in front of it with something on it.
+	*/
+	function padFor(board, state, i) {
+		const robot = state.robots[i];
+		if (kindAt(board, state, robot) === "teleport") return robot;
+		const at = step(robot, robot.dir);
+		return kindAt(board, state, at) === "teleport" && occupied(state, at) ? at : null;
+	}
+	/** Send what is on the pad to the other one, if that is free. A rider goes with its carrier. */
+	function teleport(board, state, from) {
+		const to = teleportFrom(board, state, from);
+		if (!to) return state;
+		const box = boxAt(state, from);
+		if (box >= 0) return withBox(state, box, to);
+		let next = state;
+		state.robots.forEach((r, i) => {
+			if (same(r, from)) next = withRobot(next, i, {
+				...r,
+				...to
+			});
+		});
+		return next;
 	}
 	/**
 	* Send a box that has room in front of it one tile, and on for as long as it is on ice, or until
@@ -233,7 +249,7 @@ var BoltMates = (function(exports) {
 			if (landed.stopped || !(punched || kindAt(board, next, to) === "ice")) return next;
 		}
 	}
-	/** Walk onto a free tile, then slide, teleport, burn or change size, as the floor has it. */
+	/** Walk onto a free tile, then slide, burn or change size, as the floor has it. */
 	function walk(board, state, i, dir) {
 		let next = state;
 		for (;;) {
@@ -249,11 +265,6 @@ var BoltMates = (function(exports) {
 				...next,
 				lost: "fire"
 			};
-			const other = teleportFrom(board, next, to);
-			if (other) return withRobot(next, i, {
-				...next.robots[i],
-				...other
-			});
 			if (kind === "shrinker") return withRobot(next, i, {
 				...next.robots[i],
 				small: !robot.small
@@ -286,6 +297,15 @@ var BoltMates = (function(exports) {
 			y: next.robots[i].y
 		});
 		return next;
+	}
+	/** A new direction only turns the robot, so that one can face something without driving at it. */
+	function steer$1(board, state, i, dir) {
+		const robot = state.robots[i];
+		if (robot.carried || robot.dir === dir) return move(board, state, i, dir);
+		return withRobot(state, i, {
+			...robot,
+			dir
+		});
 	}
 	/**
 	* The box the magnet would grab: the first one in a straight line in front of the robot.
@@ -418,7 +438,10 @@ var BoltMates = (function(exports) {
 	}
 	function use(board, state, i) {
 		const robot = state.robots[i];
-		if (robot.carried || robot.small || isBelow(board, state, robot)) return state;
+		if (robot.carried || isBelow(board, state, robot)) return state;
+		const pad = padFor(board, state, i);
+		if (pad) return teleport(board, state, pad);
+		if (robot.small) return state;
 		if (state.robots[1 - i].carried) return lift(board, state, i);
 		const bench = benchAt(state, robot);
 		if (bench >= 0) return swap(state, i, bench);
@@ -512,10 +535,6 @@ var BoltMates = (function(exports) {
 			return t.kind === "sensor" && t.robot === i;
 		});
 		return trace(board, state, (blinking) => blinking ? state.lit : plate);
-	}
-	/** Where the blinking lasers that are off now will shine, so that it can be shown in advance. */
-	function comingBeams(board, state) {
-		return state.lit ? [] : trace(board, state, (blinking) => blinking);
 	}
 	/** How long a blinking laser is off and on, and how long it warns before it lights up. */
 	var BLINK_OFF_MS = 2e3;
@@ -619,7 +638,7 @@ var BoltMates = (function(exports) {
 			...state,
 			lit: !state.lit
 		}) : state;
-		const next = command.type === "tick" ? tick$1(board, state) : command.type === "move" ? move(board, state, robot, command.dir) : use(board, state, robot);
+		const next = command.type === "tick" ? tick$1(board, state) : command.type === "move" ? move(board, state, robot, command.dir) : command.type === "steer" ? steer$1(board, state, robot, command.dir) : use(board, state, robot);
 		return next === state || next.lost ? next : burn(board, next);
 	}
 	/** The exit opens once every socket holds a power cell. Levels without sockets are always open. */
@@ -696,6 +715,7 @@ var BoltMates = (function(exports) {
 			};
 			else if (c === "?") tile = { kind: "hidden" };
 			else if (c === "/" || c === "\\") boxes.push({
+				id: boxes.length,
 				x,
 				y,
 				cell: false,
@@ -717,6 +737,7 @@ var BoltMates = (function(exports) {
 					module: data.benches?.[benches.length] ?? "none"
 				});
 			} else if (c === "$" || c === "%" || c === "G") boxes.push({
+				id: boxes.length,
 				x,
 				y,
 				cell: c === "%",
@@ -829,18 +850,19 @@ var BoltMates = (function(exports) {
 	function soundsFor(board, before, after, robot = 0, command = null) {
 		if (before === after) return [];
 		const heard = /* @__PURE__ */ new Set();
-		const boxesMoved = after.boxes.length !== before.boxes.length || after.boxes.some((b, i) => moved(b, before.boxes[i]));
+		const was = new Map(before.boxes.map((b) => [b.id, b]));
+		const boxesMoved = after.boxes.length !== before.boxes.length || after.boxes.some((b) => moved(b, was.get(b.id)));
 		const robotsMoved = after.robots.filter((r, i) => !r.carried && moved(r, before.robots[i]));
-		if (command?.type === "move") {
+		if (command?.type === "move" || command?.type === "steer") {
 			if (robotsMoved.length) heard.add("kor");
 			if (boxesMoved) heard.add("knuff");
 		} else if (command?.type === "action") {
 			const module = before.robots[robot].module;
-			if (after.boxes.some((b, i) => b.mirror !== before.boxes[i]?.mirror) && !boxesMoved) heard.add("spegel");
+			if (after.boxes.some((b) => b.mirror !== was.get(b.id)?.mirror) && !boxesMoved) heard.add("spegel");
 			else if (after.frozen.length > before.frozen.length) heard.add("frys");
 			else if (after.robots[robot].module !== module) heard.add("byte");
-			else if (module === "magnet") heard.add("magnet");
-			else if (module === "piston") heard.add("kolv");
+			else if (module === "magnet" && boxesMoved) heard.add("magnet");
+			else if (module === "piston" && boxesMoved) heard.add("kolv");
 		}
 		if (after.robots.some((r, i) => r.carried !== before.robots[i].carried)) heard.add("lyft");
 		if (board.tiles.some((t) => t.kind === "belt") && !beltsRun(board, before) && beltsRun(board, after)) heard.add("band");
@@ -853,7 +875,7 @@ var BoltMates = (function(exports) {
 		})) heard.add("lykta");
 		if (after.robots.some((r, i) => r.small !== before.robots[i].small)) heard.add("krymp");
 		const jumped = (from, to) => tileAt(board, to).kind === "teleport" && Math.abs(to.x - from.x) + Math.abs(to.y - from.y) > 1;
-		if (after.robots.some((r, i) => jumped(before.robots[i], r)) || after.boxes.length === before.boxes.length && after.boxes.some((b, i) => jumped(before.boxes[i], b))) heard.add("teleport");
+		if (after.robots.some((r, i) => jumped(before.robots[i], r)) || after.boxes.some((b) => jumped(was.get(b.id), b))) heard.add("teleport");
 		board.tiles.forEach((tile, i) => {
 			const p = {
 				x: i % board.width,
@@ -1049,7 +1071,7 @@ var BoltMates = (function(exports) {
 		{
 			id: "10",
 			name: "Teleporten",
-			hint: "Teleporten fungerar bara när plats finns i andra änden.",
+			hint: "Använd på teleporten skickar dig, och vänd mot den det som står där. Andra änden måste vara ledig.",
 			modules: ["none", "none"],
 			rows: [
 				"############",
@@ -1243,7 +1265,6 @@ var BoltMates = (function(exports) {
 			beams: laserBeams(board, state).filter((b) => tileAt(board, b).kind !== "receiver"),
 			light: lanternLight(board, state),
 			beltTime: beltTime(board, state) / 1e3,
-			coming: comingBeams(board, state),
 			lit: state.lit,
 			blinkTime: blinkTime(board, state) / 1e3,
 			blinkWarn: .7,
@@ -1267,6 +1288,14 @@ var BoltMates = (function(exports) {
 		session.command(robot, input === "action" ? { type: "action" } : {
 			type: "move",
 			dir: input
+		});
+		return view();
+	}
+	/** A press of a direction: turns first, unlike `command`, which the solutions in the tests use. */
+	function steer(robot, dir) {
+		session.command(robot, {
+			type: "steer",
+			dir
 		});
 		return view();
 	}
@@ -1295,6 +1324,7 @@ var BoltMates = (function(exports) {
 	exports.levels = levels;
 	exports.load = load;
 	exports.restart = restart;
+	exports.steer = steer;
 	exports.tick = tick;
 	return exports;
 })({});
