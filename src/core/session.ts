@@ -1,6 +1,7 @@
 import { apply, collapse, isSolved } from './rules';
 import { parseLevel } from './level';
 import { soundsFor, type Sound } from './sounds';
+import type { Tutor } from './tutorial';
 import type { Board, Command, LevelData, State } from './types';
 
 /** One attempt at a level. There is no undo: a mistake is mended by starting over. */
@@ -11,7 +12,7 @@ export class Session {
   sounds: Sound[] = [];
   private readonly initial: State;
 
-  constructor(data: LevelData) {
+  constructor(data: LevelData, private readonly tutor?: Tutor) {
     const parsed = parseLevel(data);
     this.board = parsed.board;
     this.initial = this.state = parsed.state;
@@ -28,6 +29,7 @@ export class Session {
     const next = apply(this.board, this.state, robot, command);
     if (next === this.state) return false;
     this.sounds = soundsFor(this.board, this.state, next, robot, command);
+    this.tutor?.observe(this.board, this.state, next, robot, command);
     this.state = next;
     return true;
   }

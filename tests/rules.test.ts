@@ -56,7 +56,7 @@ describe('magnet', () => {
 
 describe('power cells', () => {
   it('opens the exit only while every socket holds a cell', () => {
-    const open = new Session(level(['1%+', '*2*']));
+    const open = new Session(level(['1%+', '526']));
     expect(isExitOpen(open.board, open.state)).toBe(false);
     open.command(0, right);
     expect(isExitOpen(open.board, open.state)).toBe(true);
@@ -64,12 +64,12 @@ describe('power cells', () => {
   });
 
   it('is only solved once the cells are in place', () => {
-    const s = new Session(level(['1*..', '2*..', '.%+.']));
+    const s = new Session(level(['15..', '26..', '.%+.']));
     s.command(0, right);
     s.command(1, right);
     expect(s.solved).toBe(false); // both on the exit, but it has no power
 
-    const done = new Session(level(['.1%+', '*2..', '*...']));
+    const done = new Session(level(['.1%+', '52..', '6...']));
     const down = { type: 'move', dir: 'down' } as const;
     done.command(0, right); // the cell slides into the socket
     done.command(1, down);
@@ -161,7 +161,7 @@ describe('lift', () => {
   });
 
   it('does not count a carried robot as having reached the exit', () => {
-    const s = new Session(level(['12*'], 'lift'));
+    const s = new Session(level(['125'], 'lift'));
     s.command(0, action);
     s.command(0, right);
     s.command(0, right);
@@ -480,5 +480,18 @@ describe('ice beam', () => {
     expect(s.sounds).toContain('frys');
     s.command(0, right);
     expect(s.state.robots[0].x).toBe(4);
+  });
+});
+
+describe('the exits', () => {
+  it('belong to one robot each', () => {
+    const s = new Session(level(['16', '25']));
+    s.command(0, right);
+    s.command(1, right);
+    expect(s.solved).toBe(false);
+    const right_way = new Session(level(['15', '26']));
+    right_way.command(0, right);
+    right_way.command(1, right);
+    expect(right_way.solved).toBe(true);
   });
 });

@@ -59,7 +59,8 @@ Kör `npm test` och `npm run build` före commit.
 - Webben och tvOS ska se likadana ut: ändras ritningen på ena stället ändras den även på det andra.
 - **Ljuden i `tvos/BoltMates/Sound` är genererade** av `scripts/sounds.py`. Vilka som hörs när
   bestäms i `src/core/sounds.ts`; 'spricka' startas av den som sköter klockan.
-- Modulknappen heter **Använd**. Ledtexter nämner aldrig knappar på en viss enhet.
+- Modulknappen heter **Använd**. Ledtexter nämner aldrig knappar på en viss enhet; bara tipsen och
+  Så spelar man (`src/core/tutorial.ts`) gör det.
 - Webbversionen ska gå att spela med enbart pekskärm.
 - tvOS ska gå att spela med handkontroll, och även med Siri-fjärrkontrollen.
 - Kringgå inte ett rött test genom att hoppa över eller ta bort det.

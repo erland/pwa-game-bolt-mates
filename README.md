@@ -6,6 +6,11 @@ regler; båda kör samma spelkärna.
 
 Spela: https://erland.github.io/tvos-game-bolt-mates/
 
+## Tips för nya spelare
+
+Korta tips visas under banan, ett i taget, tills man gjort det de beskriver eller kört en stund.
+De visas en gång. **Så spelar man** i menyn sammanfattar reglerna och kan visa tipsen igen.
+
 ## Kontroller i webbversionen
 
 | | Handkontroll | Tangentbord | Touch |

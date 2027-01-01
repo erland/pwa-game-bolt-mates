@@ -2,7 +2,8 @@ import type { Bench, Board, Box, LevelData, Pos, State, Tile } from './types';
 
 /**
  * Level legend:
- *   ' ' void    '#' wall    '.' floor    '~' pit    '*' exit
+ *   ' ' void    '#' wall    '.' floor    '~' pit
+ *   '5' '6' exit for robot 1 or 2, one of each
  *   '1' '2' robot start    '$' box
  *   '%' power cell   '+' socket for a power cell
  *   '=' tube: boxes and cells pass through, robots do not fit
@@ -32,7 +33,7 @@ export function parseLevel(data: LevelData): { board: Board; state: State } {
       if (c === ' ') tile = { kind: 'void' };
       else if (c === '#') tile = { kind: 'wall' };
       else if (c === '~') tile = { kind: 'pit' };
-      else if (c === '*') tile = { kind: 'exit' };
+      else if (c === '5' || c === '6') tile = { kind: 'exit', robot: c === '5' ? 0 : 1 };
       else if (c >= 'a' && c <= 'd') tile = { kind: 'button', id: c };
       else if (c >= 'A' && c <= 'D') tile = { kind: 'door', id: c.toLowerCase() };
       else if (c >= 'P' && c <= 'S') tile = { kind: 'elevator', id: 'abcd'['PQRS'.indexOf(c)] };

@@ -10,6 +10,9 @@ final class RobotNode: PieceNode {
     static let deathTime: TimeInterval = 1.3
 
     private(set) var isDead = false
+    private(set) var isCelebrating = false
+    /// How long the robots celebrate before it is time to choose what to do next.
+    static let winTime: TimeInterval = 1.7
     private let body: SKSpriteNode
     private let number: Int
 
@@ -238,6 +241,22 @@ final class RobotNode: PieceNode {
     /// Trembles while the floor under it is about to give way. `strength` is in points.
     func shake(_ strength: Double) {
         scaler.position.x = CGFloat(sin(CACurrentMediaTime() * 45) * strength * 0.035)
+    }
+
+    /// Two hops with a spin, and then up and away through the exit.
+    func celebrate(after delay: TimeInterval) {
+        guard !isCelebrating else { return }
+        isCelebrating = true
+        let up = SKAction.scale(to: 1.3, duration: 0.22)
+        up.timingMode = .easeOut
+        let down = SKAction.scale(to: 1, duration: 0.22)
+        down.timingMode = .easeIn
+        run(.sequence([
+            .wait(forDuration: delay),
+            .group([.sequence([up, down, up, down]), .rotate(byAngle: .pi * 2, duration: 0.88)]),
+            .wait(forDuration: 0.08),
+            .group([.scale(to: 0.05, duration: 0.4), .fadeOut(withDuration: 0.4)]),
+        ]))
     }
 
     /// Both treads roll forwards.

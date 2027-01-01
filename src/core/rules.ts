@@ -564,5 +564,8 @@ export function isExitOpen(board: Board, state: State): boolean {
 }
 
 export function isSolved(board: Board, state: State): boolean {
-  return !state.lost && isExitOpen(board, state) && state.robots.every((r) => !r.carried && tileAt(board, r).kind === 'exit');
+  return !state.lost && isExitOpen(board, state) && state.robots.every((r, i) => {
+    const t = tileAt(board, r);
+    return !r.carried && t.kind === 'exit' && t.robot === i;
+  });
 }

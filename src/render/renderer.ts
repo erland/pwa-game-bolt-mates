@@ -23,6 +23,11 @@ type Shown = Pos & { to?: Pos; pace?: number; warp?: { from: Pos; born: number }
 
 /** How long it takes to vanish from one teleport pad and appear on the other. */
 const WARP_MS = 440;
+/** How long the robots celebrate before it is time to choose what to do next. */
+export const WIN_MS = 1700;
+const CHEER = ['#f7943e', '#45c2b4'];
+/** The last step rolls in before the celebration starts. */
+const ARRIVE_MS = 250;
 
 export class Renderer {
   private readonly ctx: CanvasRenderingContext2D;
@@ -31,6 +36,7 @@ export class Renderer {
   /** Crates on their way into a fire. */
   private burning: { box: Box; from: Pos; to: Pos; born: number }[] = [];
   private doused: number[] = [];
+  private wonAt = 0;
   /** Time per square for what moves next. */
   private nextPace = STEP_MS;
   private session: Session | null = null;
@@ -72,6 +78,7 @@ export class Renderer {
       this.session = session;
       this.shown = { robots: state.robots.map((p) => ({ ...p })), boxes: new Map(state.boxes.map((b) => [b.id, { x: b.x, y: b.y }])) };
       this.burning = [];
+      this.wonAt = 0;
       this.doused = state.doused;
       this.dust = [];
       this.treads = state.robots.map(() => [0, 0]);
@@ -182,7 +189,7 @@ export class Renderer {
           this.turned(tile.blinking ? 'emitter-blink' : 'emitter', mid.x, mid.y, s, Math.atan2(DELTA[tile.dir].y, DELTA[tile.dir].x));
         } else if (tile.kind === 'exit') {
           const open = isExitOpen(board, state);
-          this.image(open ? 'exit-on' : 'exit-off', px, py, s);
+          this.image(`exit-${tile.robot + 1}-${open ? 'on' : 'off'}`, px, py, s);
           if (open) this.glow(mid.x, mid.y, s * 0.6, '150, 255, 140', 0.25 + Math.sin(now / 300) * 0.1);
         } else if (tile.kind === 'hurdle') {
           // Turned a quarter when the way through runs up and down.
@@ -212,6 +219,10 @@ export class Renderer {
     if (!state.lost) this.diedAt = 0;
     else this.diedAt ||= now;
     const dead = destroyed(board, state);
+    if (!session.solved) this.wonAt = 0;
+    else this.wonAt ||= now;
+    // From 0 to 1 while the robots celebrate.
+    const party = this.wonAt ? Math.max(0, Math.min((now - this.wonAt - ARRIVE_MS) / (WIN_MS - ARRIVE_MS), 1)) : 0;
 
     state.robots.forEach((robot, i) => {
       const target = magnetTarget(board, state, i);
@@ -285,9 +296,13 @@ export class Renderer {
         const shake = cracking?.robot === i ? Math.sin(now / 22) * crumbling * 0.035 : 0;
         ctx.save();
         ctx.translate((at.x + 0.5 + shake) * s, (at.y + (robot.carried ? 0.15 : 0.5)) * s);
-        ctx.scale(scale * at.k, scale * at.k);
-        ctx.rotate(at.spin);
-        ctx.globalAlpha = 1 - depth * 0.3;
+        // Two hops with a spin, and then up and away through the exit.
+        const hop = party ? Math.abs(Math.sin(Math.min(party / 0.6, 1) * Math.PI * 2)) : 0;
+        const gone = Math.max(0, (party - 0.65) / 0.35);
+        const size = scale * at.k * (1 + hop * 0.3) * (1 - gone);
+        ctx.scale(size, size);
+        ctx.rotate(at.spin + Math.min(party / 0.6, 1) * Math.PI * 2);
+        ctx.globalAlpha = (1 - depth * 0.3) * (1 - gone);
         // Rolling drives both treads the same way; turning drives them against each other.
         const spin = Math.abs(turn) > 0.05 ? Math.sign(turn) : 0;
         const roll = driving ? 1 : 0;
@@ -298,6 +313,36 @@ export class Renderer {
         else this.robot(robot, i, this.headings[i], s, activeRobots.includes(i), now, driving);
         ctx.restore();
       });
+    if (party) this.cheer(state, s, party);
+  }
+
+  /** Rings and sparks in each robot's colour, around its exit. */
+  private cheer(state: Session['state'], s: number, t: number): void {
+    const ctx = this.ctx;
+    state.robots.forEach((robot, i) => {
+      const [x, y] = [(robot.x + 0.5) * s, (robot.y + 0.5) * s];
+      const color = CHEER[i];
+      for (const delay of [0, 0.25, 0.5]) {
+        const age = (t - delay) / 0.5;
+        if (age <= 0 || age >= 1) continue;
+        ctx.globalAlpha = 1 - age;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = s * 0.09;
+        ctx.beginPath();
+        ctx.arc(x, y, s * (0.3 + age * 0.9), 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      for (let n = 0; n < 14; n++) {
+        const angle = (n / 14) * Math.PI * 2 + i;
+        const out = s * (0.3 + t * (1 + (n % 3) * 0.45));
+        ctx.globalAlpha = 1 - t * t;
+        ctx.fillStyle = n % 2 ? color : '#fff3b0';
+        ctx.beginPath();
+        ctx.arc(x + Math.cos(angle) * out, y + Math.sin(angle) * out + t * t * s * 0.6, s * 0.06, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    });
+    ctx.globalAlpha = 1;
   }
 
   /** A narrow passage runs sideways unless it has walls on its left and right. */

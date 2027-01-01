@@ -398,6 +398,14 @@ var BoltMates = (function(exports) {
 			benches
 		};
 	}
+	/** Is there anything for this robot's "Använd" button to do, here and now? */
+	function canUse(board, state, i) {
+		const robot = state.robots[i];
+		if (robot.carried || isBelow(board, state, robot)) return false;
+		if (padFor(board, state, i)) return true;
+		if (robot.small) return false;
+		return robot.module !== "none" && robot.module !== "lantern" || benchAt(state, robot) >= 0 || mirrorAhead(state, i) >= 0;
+	}
 	/** The mirror right in front of a robot, which "Använd" turns. */
 	function mirrorAhead(state, i) {
 		const at = step(state.robots[i], state.robots[i].dir);
@@ -646,12 +654,16 @@ var BoltMates = (function(exports) {
 		return state.boxes.filter((b) => b.cell && tileAt(board, b).kind === "socket").length === board.tiles.filter((t) => t.kind === "socket").length;
 	}
 	function isSolved(board, state) {
-		return !state.lost && isExitOpen(board, state) && state.robots.every((r) => !r.carried && tileAt(board, r).kind === "exit");
+		return !state.lost && isExitOpen(board, state) && state.robots.every((r, i) => {
+			const t = tileAt(board, r);
+			return !r.carried && t.kind === "exit" && t.robot === i;
+		});
 	}
 	// src/core/level.ts
 	/**
 	* Level legend:
-	*   ' ' void    '#' wall    '.' floor    '~' pit    '*' exit
+	*   ' ' void    '#' wall    '.' floor    '~' pit
+	*   '5' '6' exit for robot 1 or 2, one of each
 	*   '1' '2' robot start    '$' box
 	*   '%' power cell   '+' socket for a power cell
 	*   '=' tube: boxes and cells pass through, robots do not fit
@@ -679,7 +691,10 @@ var BoltMates = (function(exports) {
 			if (c === " ") tile = { kind: "void" };
 			else if (c === "#") tile = { kind: "wall" };
 			else if (c === "~") tile = { kind: "pit" };
-			else if (c === "*") tile = { kind: "exit" };
+			else if (c === "5" || c === "6") tile = {
+				kind: "exit",
+				robot: c === "5" ? 0 : 1
+			};
 			else if (c >= "a" && c <= "d") tile = {
 				kind: "button",
 				id: c
@@ -896,12 +911,14 @@ var BoltMates = (function(exports) {
 	// src/core/session.ts
 	/** One attempt at a level. There is no undo: a mistake is mended by starting over. */
 	var Session = class {
+		tutor;
 		board;
 		state;
 		/** What the latest command or collapse sounded like. */
 		sounds = [];
 		initial;
-		constructor(data) {
+		constructor(data, tutor) {
+			this.tutor = tutor;
 			const parsed = parseLevel(data);
 			this.board = parsed.board;
 			this.initial = this.state = parsed.state;
@@ -916,6 +933,7 @@ var BoltMates = (function(exports) {
 			const next = apply(this.board, this.state, robot, command);
 			if (next === this.state) return false;
 			this.sounds = soundsFor(this.board, this.state, next, robot, command);
+			this.tutor?.observe(this.board, this.state, next, robot, command);
 			this.state = next;
 			return true;
 		}
@@ -930,6 +948,154 @@ var BoltMates = (function(exports) {
 			this.sounds = [];
 		}
 	};
+	// src/core/tutorial.ts
+	/**
+	* Short tips shown while playing, one at a time, until the player has done the thing or had time
+	* to read it. This is the one place that names the buttons of a device: a new player cannot know
+	* what "Använd" is. Level hints never do.
+	*/
+	var MOVE = {
+		gamepad: "styrkorset eller spaken",
+		remote: "klick i kanten på fjärrkontrollen",
+		keyboard: "piltangenterna",
+		touch: "svep från roboten, eller tryck dit den ska"
+	};
+	var USE = {
+		gamepad: "tryck A",
+		remote: "klicka i mitten",
+		keyboard: "tryck mellanslag",
+		touch: "tryck på roboten"
+	};
+	var SWITCH = {
+		gamepad: "tryck X",
+		remote: "tryck Spela/Paus",
+		keyboard: "tryck Tab",
+		touch: "tryck på den andra roboten"
+	};
+	/** How many commands a tip that is only to be read stays for. */
+	var READ_MOVES = 10;
+	/** What "Använd" would do for a robot, as far as a tip needs to know. */
+	function useOf(board, state, i) {
+		if (!canUse(board, state, i)) return null;
+		const robot = state.robots[i];
+		const dir = {
+			up: [0, -1],
+			down: [0, 1],
+			left: [-1, 0],
+			right: [1, 0]
+		}[robot.dir];
+		const ahead = {
+			x: robot.x + dir[0],
+			y: robot.y + dir[1]
+		};
+		if (tileAt(board, robot).kind === "teleport") return "teleport";
+		if (tileAt(board, robot).kind === "bench") return "bench";
+		if (state.boxes.some((b) => b.mirror && b.x === ahead.x && b.y === ahead.y)) return "mirror";
+		return robot.module === "none" || robot.module === "lantern" ? null : robot.module;
+	}
+	var used = (id, text) => ({
+		id,
+		when: (c) => c.robots.some((i) => useOf(c.board, c.state, i) === id),
+		text: (c) => text(c.device),
+		done: (board, before, after, robot, command) => command.type === "action" && before !== after && useOf(board, before, robot) === id
+	});
+	var has = (kind) => (c) => c.board.tiles.some((t) => t.kind === kind);
+	var read = (id, when, text) => ({
+		id,
+		when,
+		text: () => text
+	});
+	var TIPS = [
+		{
+			id: "move",
+			when: () => true,
+			text: (c) => `Kör roboten: ${MOVE[c.device]}. Första trycket i en ny riktning vänder bara.`,
+			done: (_, before, after) => after.robots.some((r, i) => r.x !== before.robots[i].x || r.y !== before.robots[i].y)
+		},
+		{
+			id: "switch",
+			when: (c) => !c.coop,
+			text: (c) => `Ni är två robotar. Byt till den andra: ${SWITCH[c.device]}.`,
+			done: () => false
+		},
+		read("goal", () => true, "Målet: kör varje robot till utgången med samma nummer och färg."),
+		{
+			id: "button",
+			when: has("button"),
+			text: () => "Ställ en robot på en knapp, så öppnas dörren med samma bokstav för den andra.",
+			done: (board, _, after) => board.tiles.some((t) => t.kind === "button" && isPressed(board, after, t.id))
+		},
+		used("magnet", (d) => `Magneten drar lådan framför roboten närmare: ${USE[d]}.`),
+		used("piston", (d) => `Kolven skjuter iväg lådan framför roboten: ${USE[d]}.`),
+		used("lift", (d) => `Lyften tar upp kollegan framför roboten, och sätter ner den igen: ${USE[d]}.`),
+		used("ice", (d) => `Isstrålen fryser golv och gropar framåt: ${USE[d]}.`),
+		used("bench", (d) => `Byt modul vid arbetsbänken: ${USE[d]}.`),
+		used("mirror", (d) => `Vrid spegeln: ${USE[d]}.`),
+		used("teleport", (d) => `Skicka genom teleporten: ${USE[d]}.`),
+		read("box", (c) => c.state.boxes.some((b) => !b.cell), "Kör mot en låda för att knuffa den, om det är ledigt bakom."),
+		read("cell", (c) => c.state.boxes.some((b) => b.cell), "Knuffa varje kraftcell till ett uttag (+). Då får utgångarna ström."),
+		read("fire", has("fire"), "Eld förstör en robot. En trälåda släcker den."),
+		read("ice-floor", has("ice"), "På is glider allt tills något tar emot."),
+		read("crack", has("crack"), "Sprucket golv rasar när en robot lämnar det, eller står kvar för länge."),
+		read("laser", (c) => c.board.tiles.some((t) => t.kind === "emitter" && !t.blinking), "Lasern förstör robotar. Trälådor stoppar den."),
+		read("blink", (c) => c.board.tiles.some((t) => t.kind === "emitter" && t.blinking), "Den blinkande lasern går i takt. Passera medan den är släckt."),
+		read("shrinker", has("shrinker"), "Krympmaskinen gör roboten liten, så att den kommer genom smala gångar."),
+		read("elevator", has("elevator"), "Hissen åker ner till tunneln medan någon står på dess knapp."),
+		read("belt", has("belt"), "Rullbandet flyttar allt som står på det."),
+		read("lantern", (c) => c.state.robots.some((r) => r.module === "lantern"), "Lyktan visar dolda golv rakt framför roboten.")
+	];
+	/** Which tips have been seen, and which one is showing. */
+	var Tutor = class {
+		seen = /* @__PURE__ */ new Set();
+		showing = null;
+		moves = 0;
+		/** The tips seen so far, to be stored between visits. */
+		get list() {
+			return [...this.seen];
+		}
+		load(seen) {
+			this.seen = new Set(seen);
+			this.showing = null;
+		}
+		/** The tip to show now, or null. */
+		tip(board, state, robots, coop, device) {
+			const context = {
+				board,
+				state,
+				robots,
+				coop,
+				device
+			};
+			const next = state.lost || isSolved(board, state) ? void 0 : TIPS.find((t) => !this.seen.has(t.id) && t.when(context));
+			const id = next?.id ?? null;
+			if (id !== this.showing) this.moves = 0;
+			this.showing = id;
+			return next ? next.text(context) : null;
+		}
+		/** Called after every command that changed something. */
+		observe(board, before, after, robot, command) {
+			for (const tip of TIPS) if (tip.done?.(board, before, after, robot, command)) this.seen.add(tip.id);
+			const showing = TIPS.find((t) => t.id === this.showing);
+			if (!showing || showing.done) return;
+			if (command.type !== "wait" && command.type !== "tick") this.moves++;
+			if (this.moves >= READ_MOVES || isSolved(board, after)) this.seen.add(showing.id);
+		}
+		/** The player changed which robot to steer. */
+		switched() {
+			this.seen.add("switch");
+		}
+	};
+	/** The lines of "Så spelar man". */
+	function howToPlay(device) {
+		return [
+			"Kör båda robotarna till utgången med samma nummer och färg.",
+			`Kör: ${MOVE[device]}. Första trycket i en ny riktning vänder bara.`,
+			`Byt robot: ${SWITCH[device]}.`,
+			`Använd modul, bänk, spegel eller teleport: ${USE[device]}.`,
+			"Knappar öppnar dörren med samma bokstav så länge något står på dem.",
+			"Går det fel? Börja om. Ni har obegränsat med försök."
+		];
+	}
 	// src/levels/index.ts
 	var LEVELS = [
 		{
@@ -939,12 +1105,12 @@ var BoltMates = (function(exports) {
 			modules: ["none", "none"],
 			rows: [
 				"###########",
-				"#1..#....*#",
+				"#1..#....5#",
 				"#...A..b..#",
 				"#...#.....#",
 				"###########",
 				"#...#.....#",
-				"#2a.B....*#",
+				"#2a.B....6#",
 				"#...#.....#",
 				"###########"
 			]
@@ -957,10 +1123,10 @@ var BoltMates = (function(exports) {
 			rows: [
 				"############",
 				"#####$######",
-				"#2.......A*#",
+				"#2.......A6#",
 				"#.......a###",
 				"#~~~~~~~~###",
-				"#1.......A*#",
+				"#1.......A5#",
 				"############"
 			]
 		},
@@ -976,7 +1142,7 @@ var BoltMates = (function(exports) {
 				"#......#####",
 				"#......===+#",
 				"#2.....#####",
-				"#....**#####",
+				"#....65#####",
 				"############"
 			]
 		},
@@ -987,7 +1153,7 @@ var BoltMates = (function(exports) {
 			modules: ["piston", "none"],
 			rows: [
 				"############",
-				"#*A..####*##",
+				"#5A..####6##",
 				"##.$.####A##",
 				"#....==.a.##",
 				"#.1..##.####",
@@ -1005,8 +1171,8 @@ var BoltMates = (function(exports) {
 				"###########",
 				"#&.########",
 				"##A###....#",
-				"#1...^.%.*#",
-				"#.a2*#..+.#",
+				"#1...^.%.6#",
+				"#.a25#..+.#",
 				"###########"
 			]
 		},
@@ -1017,10 +1183,10 @@ var BoltMates = (function(exports) {
 			modules: ["none", "none"],
 			rows: [
 				"##########",
-				"#1..#...*#",
+				"#1..#...5#",
 				"#.$.#....#",
 				"#...!.%..#",
-				"#2..#..+*#",
+				"#2..#..+6#",
 				"##########"
 			]
 		},
@@ -1031,7 +1197,7 @@ var BoltMates = (function(exports) {
 			modules: ["none", "none"],
 			rows: [
 				"##########",
-				"#2.....**#",
+				"#2.....65#",
 				"######..##",
 				"#1%-----.#",
 				"######+###",
@@ -1047,9 +1213,9 @@ var BoltMates = (function(exports) {
 				"############",
 				"##2......###",
 				"##..G.$..###",
-				"#>......D*##",
+				"#>......D6##",
 				"############",
-				"##1..3..*###",
+				"##1..3..5###",
 				"############"
 			]
 		},
@@ -1061,10 +1227,10 @@ var BoltMates = (function(exports) {
 			rows: [
 				"###########",
 				"#.m.#..m..#",
-				"#1..:..%+*#",
+				"#1..:..%+5#",
 				"#2..#a...##",
 				"###A#######",
-				"###*#######",
+				"###6#######",
 				"###########"
 			]
 		},
@@ -1075,10 +1241,10 @@ var BoltMates = (function(exports) {
 			modules: ["none", "none"],
 			rows: [
 				"############",
-				"#1..#.....*#",
+				"#1..#.....5#",
 				"#.%.#......#",
 				"#..o#.o.+..#",
-				"#2..#.....*#",
+				"#2..#.....6#",
 				"############"
 			]
 		},
@@ -1089,9 +1255,9 @@ var BoltMates = (function(exports) {
 			modules: ["none", "none"],
 			rows: [
 				"###########",
-				"#1...#...*#",
+				"#1...#...6#",
 				"#..%.x..+.#",
-				"#2.m.#...*#",
+				"#2.m.#...5#",
 				"###########"
 			]
 		},
@@ -1103,9 +1269,9 @@ var BoltMates = (function(exports) {
 			rows: [
 				"#############",
 				"###W#####W###",
-				"#1....A.b..*#",
+				"#1....A.b..5#",
 				"###.#####.###",
-				"#2...a..B..*#",
+				"#2...a..B..6#",
 				"#############"
 			]
 		},
@@ -1116,11 +1282,11 @@ var BoltMates = (function(exports) {
 			modules: ["none", "none"],
 			rows: [
 				"###########",
-				"#1..###..*#",
+				"#1..###..6#",
 				"#.a.###.b.#",
 				"#..PuuuQ..#",
 				"#.b.###.a.#",
-				"#2..###..*#",
+				"#2..###..5#",
 				"###########"
 			]
 		},
@@ -1132,9 +1298,9 @@ var BoltMates = (function(exports) {
 			rows: [
 				"##############",
 				"#####Y########",
-				"##3......#a.*#",
+				"##3......#a.6#",
 				"##.......A...#",
-				"#>.\\.....#..*#",
+				"#>.\\.....#..5#",
 				"##1.2....#####",
 				"##############"
 			]
@@ -1151,7 +1317,7 @@ var BoltMates = (function(exports) {
 				"#......%#",
 				"#..(((((#",
 				"#2..#####",
-				"#.+**####",
+				"#.+56####",
 				"#########"
 			]
 		},
@@ -1162,9 +1328,9 @@ var BoltMates = (function(exports) {
 			modules: ["lantern", "none"],
 			rows: [
 				"###########",
-				"#1..???..*#",
+				"#1..???..5#",
 				"#.#########",
-				"#2..???..*#",
+				"#2..???..6#",
 				"###########"
 			]
 		},
@@ -1175,9 +1341,9 @@ var BoltMates = (function(exports) {
 			modules: ["ice", "none"],
 			rows: [
 				"##########",
-				"#1.~~~..*#",
+				"#1.~~~..6#",
 				"#...##..##",
-				"#2%.~~~+*#",
+				"#2%.~~~+5#",
 				"##########"
 			]
 		}
@@ -1190,7 +1356,8 @@ var BoltMates = (function(exports) {
 	* Built to tvos/BoltMates/Resources/core.js with `npm run build:core`.
 	*/
 	var index = 0;
-	var session = new Session(LEVELS[0]);
+	var tutor = new Tutor();
+	var session = new Session(LEVELS[0], tutor);
 	function view() {
 		const { board, state } = session;
 		return JSON.stringify({
@@ -1242,7 +1409,7 @@ var BoltMates = (function(exports) {
 					module: state.benches.find((b) => b.x === p.x && b.y === p.y)?.module
 				};
 				if (tile.kind === "exit") return {
-					kind: tile.kind,
+					...tile,
 					active: isExitOpen(board, state)
 				};
 				if (tile.kind === "emitter") return {
@@ -1279,12 +1446,32 @@ var BoltMates = (function(exports) {
 			sounds: session.sounds
 		});
 	}
+	/** The tip to show, and the tips seen so far so that the app can store them. */
+	function tip(active, coop, device) {
+		const robots = coop ? [0, 1] : [active];
+		return JSON.stringify({
+			text: tutor.tip(session.board, session.state, robots, coop, device),
+			seen: tutor.list
+		});
+	}
+	/** The stored tips, as a comma separated list; an empty one shows them all again. */
+	function loadTips(seen) {
+		tutor.load(seen.split(",").filter(Boolean));
+		return view();
+	}
+	function switched() {
+		tutor.switched();
+		return view();
+	}
+	function help(device) {
+		return JSON.stringify(howToPlay(device));
+	}
 	function levels() {
 		return JSON.stringify(LEVELS.map(({ name }) => name));
 	}
 	function load(level) {
 		index = Math.max(0, Math.min(Math.trunc(level) || 0, LEVELS.length - 1));
-		session = new Session(LEVELS[index]);
+		session = new Session(LEVELS[index], tutor);
 		return view();
 	}
 	function command(robot, input) {
@@ -1324,10 +1511,14 @@ var BoltMates = (function(exports) {
 	exports.blink = blink;
 	exports.collapse = collapse;
 	exports.command = command;
+	exports.help = help;
 	exports.levels = levels;
 	exports.load = load;
+	exports.loadTips = loadTips;
 	exports.restart = restart;
 	exports.steer = steer;
+	exports.switched = switched;
 	exports.tick = tick;
+	exports.tip = tip;
 	return exports;
 })({});

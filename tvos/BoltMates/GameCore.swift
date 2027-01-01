@@ -34,6 +34,15 @@ final class GameCore {
     func collapse() -> GameView { call("collapse") }
     func restart() -> GameView { call("restart") }
 
+    func tip(active: Int, coop: Bool, device: String) -> Tip {
+        Self.decode(api.invokeMethod("tip", withArguments: [active, coop, device]))
+    }
+    func loadTips(_ seen: String) { _ = api.invokeMethod("loadTips", withArguments: [seen]) }
+    func switched() { _ = api.invokeMethod("switched", withArguments: []) }
+    func help(device: String) -> [String] {
+        Self.decode(api.invokeMethod("help", withArguments: [device]))
+    }
+
     private func call(_ method: String, _ arguments: Any...) -> GameView {
         Self.decode(api.invokeMethod(method, withArguments: arguments))
     }
