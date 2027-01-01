@@ -12,6 +12,7 @@ final class GameScene: SKScene {
     private let sounds = Sounds()
     #if DEBUG
     private var timing: TimingNode?
+    private var countedPresses = 0
     #endif
     private let titleLabel = SKLabelNode(fontNamed: Fonts.bold)
     private let hintLabel = SKLabelNode(fontNamed: Fonts.regular)
@@ -93,7 +94,12 @@ final class GameScene: SKScene {
         guard game != nil else { return }
         // Held directions step first, so that the next roll starts in the same frame.
         input.update(elapsed)
-        board.advance(elapsed)
+        let moving = board.advance(elapsed)
+        #if DEBUG
+        timing?.motion(moving)
+        timing?.press(input.presses - countedPresses)
+        countedPresses = input.presses
+        #endif
         mourn(elapsed)
         pulse(elapsed)
         convey(elapsed)

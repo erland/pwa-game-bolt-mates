@@ -155,13 +155,20 @@ final class BoardNode: SKNode {
 
     /// Rolls every piece towards its square at one speed, so that a step that follows another
     /// carries on without a stop.
-    func advance(_ elapsed: TimeInterval) {
+    /// True if a robot moved more than a little.
+    @discardableResult
+    func advance(_ elapsed: TimeInterval) -> Bool {
+        var moving = false
         let limit = side * CGFloat(elapsed / Repeater.step)
         for node in robotNodes + boxNodes {
             guard let target = node.target else { continue }
+            if node is RobotNode, max(abs(target.x - node.position.x), abs(target.y - node.position.y)) > limit / 2 {
+                moving = true
+            }
             node.position.x += max(-limit, min(limit, target.x - node.position.x))
             node.position.y += max(-limit, min(limit, target.y - node.position.y))
         }
+        return moving
     }
 
     private static let dot = SKTexture(image: UIGraphicsImageRenderer(size: CGSize(width: 64, height: 64)).image { context in

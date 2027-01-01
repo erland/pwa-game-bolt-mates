@@ -11,6 +11,8 @@ final class ControllerInput {
 
     private let repeater = Repeater()
     private var held: [String: Bool] = [:]
+    /// How many times a direction has been pressed; for the timing display.
+    private(set) var presses = 0
     /// Where each player's stick points.
     private var sticks: [Int: Direction] = [:]
     private var observers: [NSObjectProtocol] = []
@@ -145,6 +147,7 @@ final class ControllerInput {
         guard (held[id] ?? false) != isHeld else { return }
         held[id] = isHeld
         if isHeld {
+            presses += 1
             repeater.press(id) { [weak self] in self?.onAction(.direction(player: player, direction)) }
         } else {
             repeater.release(id)
