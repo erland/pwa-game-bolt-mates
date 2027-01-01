@@ -140,7 +140,6 @@ final class BoardNode: SKNode {
         guard node.target != target else { return 0 }
         let isNew = node.target == nil
         node.target = target
-        node.removeAllActions()
         // Pistons and ice send things many tiles in a straight line, which should be seen.
         // A restart can jump far; snap instead of sliding through walls.
         let dx = abs(target.x - node.position.x)
@@ -149,9 +148,18 @@ final class BoardNode: SKNode {
             node.position = target
             return 0
         }
-        let duration = 0.125 * Double(max(1, max(dx, dy) / side))
-        node.run(.move(to: target, duration: duration))
-        return duration
+        return Repeater.step * Double(max(dx, dy) / side)
+    }
+
+    /// Rolls every piece towards its square at one speed, so that a step that follows another
+    /// carries on without a stop.
+    func advance(_ elapsed: TimeInterval) {
+        let limit = side * CGFloat(elapsed / Repeater.step)
+        for node in robotNodes + boxNodes {
+            guard let target = node.target else { continue }
+            node.position.x += max(-limit, min(limit, target.x - node.position.x))
+            node.position.y += max(-limit, min(limit, target.y - node.position.y))
+        }
     }
 
     /// Dust behind a robot that starts to roll.
