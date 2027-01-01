@@ -17,7 +17,6 @@ struct GameView: Decodable {
     /// The time between two steps of the belts, in seconds, or 0 when none are running.
     let beltTime: Double
     /// Where the blinking lasers that are off now will shine.
-    let coming: [Beam]
     let lit: Bool
     /// How long the blinking lasers stay as they are, in seconds, or 0 on a level without any.
     let blinkTime: Double
@@ -82,6 +81,7 @@ struct Beam: Decodable {
 
 /// A crate, or a power cell.
 struct Box: Decodable {
+    let id: Int
     let x: Int
     let y: Int
     let cell: Bool

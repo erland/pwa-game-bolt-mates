@@ -62,6 +62,8 @@ export interface Board {
 
 /** A crate, or a power cell that has to end up in a socket. Both are pushed and pulled alike. */
 export interface Box extends Pos {
+  /** Stays the same while the box exists, so that it can be followed on screen. */
+  id: number;
   cell: boolean;
   /** Laser light passes through a glass crate. */
   glass: boolean;
@@ -103,4 +105,7 @@ export interface LevelData {
 }
 
 /** What happens by waiting: 'wait' is the blinking lasers switching, 'tick' the belts moving a step. */
-export type Command = { type: 'move'; dir: Dir } | { type: 'action' } | { type: 'wait' } | { type: 'tick' };
+export type Command =
+  /** What a press does: turns a robot that faces elsewhere, and otherwise moves it. */
+  | { type: 'steer'; dir: Dir }
+  | { type: 'move'; dir: Dir } | { type: 'action' } | { type: 'wait' } | { type: 'tick' };

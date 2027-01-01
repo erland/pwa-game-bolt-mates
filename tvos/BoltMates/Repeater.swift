@@ -6,7 +6,7 @@ final class Repeater {
     /// How long a piece takes to roll one square, and so the time between steps while held.
     static let step: TimeInterval = 1.0 / 6
     /// How long a direction has to be held before it repeats, so that a tap is one step.
-    static let hold: TimeInterval = 0.22
+    static let hold: TimeInterval = 0.3
 
     /// A direction let go for less than this counts as still held. Some controllers, and clicks
     /// on the Siri Remote, drop out for a moment although the player has not moved their thumb.
@@ -22,6 +22,8 @@ final class Repeater {
     }
 
     private var held: [String: Held] = [:]
+    /// Called when a direction has been let go.
+    var onRelease: () -> Void = {}
 
     /// `fire` is told whether it is the step that the press begins with.
     func press(_ id: String, fire: @escaping (Bool) -> Void) {
@@ -41,7 +43,10 @@ final class Repeater {
             if let released = key.released {
                 // No steps while let go.
                 key.released = released + elapsed
-                if released + elapsed >= Self.grace { held[id] = nil }
+                if released + elapsed >= Self.grace {
+                    held[id] = nil
+                    onRelease()
+                }
                 continue
             }
             // The margin swallows rounding errors in the frame times.

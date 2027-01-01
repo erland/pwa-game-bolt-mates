@@ -20,19 +20,20 @@ const moved = (a: Pos, b: Pos): boolean => a.x !== b.x || a.y !== b.y;
 export function soundsFor(board: Board, before: State, after: State, robot = 0, command: Command | null = null): Sound[] {
   if (before === after) return [];
   const heard = new Set<Sound>();
-  const boxesMoved = after.boxes.length !== before.boxes.length || after.boxes.some((b, i) => moved(b, before.boxes[i]));
+  const was = new Map(before.boxes.map((b) => [b.id, b]));
+  const boxesMoved = after.boxes.length !== before.boxes.length || after.boxes.some((b) => moved(b, was.get(b.id)!));
   const robotsMoved = after.robots.filter((r, i) => !r.carried && moved(r, before.robots[i]));
 
-  if (command?.type === 'move') {
+  if (command?.type === 'move' || command?.type === 'steer') {
     if (robotsMoved.length) heard.add('kor');
     if (boxesMoved) heard.add('knuff');
   } else if (command?.type === 'action') {
     const module = before.robots[robot].module;
-    if (after.boxes.some((b, i) => b.mirror !== before.boxes[i]?.mirror) && !boxesMoved) heard.add('spegel');
+    if (after.boxes.some((b) => b.mirror !== was.get(b.id)?.mirror) && !boxesMoved) heard.add('spegel');
     else if (after.frozen.length > before.frozen.length) heard.add('frys');
     else if (after.robots[robot].module !== module) heard.add('byte');
-    else if (module === 'magnet') heard.add('magnet');
-    else if (module === 'piston') heard.add('kolv');
+    else if (module === 'magnet' && boxesMoved) heard.add('magnet');
+    else if (module === 'piston' && boxesMoved) heard.add('kolv');
   }
   if (after.robots.some((r, i) => r.carried !== before.robots[i].carried)) heard.add('lyft');
   if (board.tiles.some((t) => t.kind === 'belt') && !beltsRun(board, before) && beltsRun(board, after)) heard.add('band');
@@ -43,11 +44,11 @@ export function soundsFor(board: Board, before: State, after: State, robot = 0, 
   })) heard.add('lykta');
   if (after.robots.some((r, i) => r.small !== before.robots[i].small)) heard.add('krymp');
 
-  // Stepping onto a teleport pad and coming out somewhere else than next door.
+  // Coming out of a teleport pad somewhere else than next door.
   const jumped = (from: Pos, to: Pos) => tileAt(board, to).kind === 'teleport' && Math.abs(to.x - from.x) + Math.abs(to.y - from.y) > 1;
   if (
     after.robots.some((r, i) => jumped(before.robots[i], r)) ||
-    (after.boxes.length === before.boxes.length && after.boxes.some((b, i) => jumped(before.boxes[i], b)))
+    after.boxes.some((b) => jumped(was.get(b.id)!, b))
   ) heard.add('teleport');
 
   board.tiles.forEach((tile, i) => {

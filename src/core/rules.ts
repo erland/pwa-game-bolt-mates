@@ -169,18 +169,36 @@ function teleportFrom(board: Board, state: State, p: Pos): Pos | null {
   return occupied(state, other) ? null : other;
 }
 
-/**
- * A box or cell has just arrived on its tile: fire takes a crate (and goes out) and a teleport
- * sends it on. Either way its journey ends there.
- */
+/** A box or cell has just arrived on its tile: fire takes a crate (and goes out), ending its journey. */
 function land(board: Board, state: State, i: number): { state: State; stopped: boolean } {
   const at = state.boxes[i];
-  if (kindAt(board, state, at) === 'fire') {
-    const doused = [...state.doused, indexOf(board, at)].sort((a, b) => a - b);
-    return { state: { ...state, boxes: state.boxes.filter((_, n) => n !== i), doused }, stopped: true };
-  }
-  const other = teleportFrom(board, state, at);
-  return other ? { state: withBox(state, i, other), stopped: true } : { state, stopped: false };
+  if (kindAt(board, state, at) !== 'fire') return { state, stopped: false };
+  const doused = [...state.doused, indexOf(board, at)].sort((a, b) => a - b);
+  return { state: { ...state, boxes: state.boxes.filter((_, n) => n !== i), doused }, stopped: true };
+}
+
+/**
+ * The pad that "Använd" would send something from: the one the robot stands on, or else one right
+ * in front of it with something on it.
+ */
+function padFor(board: Board, state: State, i: number): Pos | null {
+  const robot = state.robots[i];
+  if (kindAt(board, state, robot) === 'teleport') return robot;
+  const at = step(robot, robot.dir);
+  return kindAt(board, state, at) === 'teleport' && occupied(state, at) ? at : null;
+}
+
+/** Send what is on the pad to the other one, if that is free. A rider goes with its carrier. */
+function teleport(board: Board, state: State, from: Pos): State {
+  const to = teleportFrom(board, state, from);
+  if (!to) return state;
+  const box = boxAt(state, from);
+  if (box >= 0) return withBox(state, box, to);
+  let next = state;
+  state.robots.forEach((r, i) => {
+    if (same(r, from)) next = withRobot(next, i, { ...r, ...to });
+  });
+  return next;
 }
 
 /**
@@ -202,7 +220,7 @@ function sendBox(board: Board, state: State, i: number, dir: Dir, punched: boole
   }
 }
 
-/** Walk onto a free tile, then slide, teleport, burn or change size, as the floor has it. */
+/** Walk onto a free tile, then slide, burn or change size, as the floor has it. */
 function walk(board: Board, state: State, i: number, dir: Dir): State {
   let next = state;
   for (;;) {
@@ -211,8 +229,6 @@ function walk(board: Board, state: State, i: number, dir: Dir): State {
     next = withRobot(leave(board, next, robot, robot.small), i, { ...robot, ...to, dir });
     const kind = kindAt(board, next, to);
     if (kind === 'fire') return { ...next, lost: 'fire' };
-    const other = teleportFrom(board, next, to);
-    if (other) return withRobot(next, i, { ...next.robots[i], ...other });
     if (kind === 'shrinker') return withRobot(next, i, { ...next.robots[i], small: !robot.small });
     const on = step(to, dir);
     if (kind !== 'ice' || !free(board, next, on, robot.small) || !level(board, next, to, on)) return next;
@@ -237,6 +253,13 @@ function move(board: Board, state: State, i: number, dir: Dir): State {
   const rider = next.robots[1 - i];
   if (rider.carried) next = withRobot(next, 1 - i, { ...rider, x: next.robots[i].x, y: next.robots[i].y });
   return next;
+}
+
+/** A new direction only turns the robot, so that one can face something without driving at it. */
+function steer(board: Board, state: State, i: number, dir: Dir): State {
+  const robot = state.robots[i];
+  if (robot.carried || robot.dir === dir) return move(board, state, i, dir);
+  return withRobot(state, i, { ...robot, dir });
 }
 
 /**
@@ -311,7 +334,10 @@ function swap(state: State, i: number, bench: number): State {
 /** Is there anything for this robot's "Använd" button to do, here and now? */
 export function canUse(board: Board, state: State, i: number): boolean {
   const robot = state.robots[i];
-  if (robot.carried || robot.small || isBelow(board, state, robot)) return false;
+  if (robot.carried || isBelow(board, state, robot)) return false;
+  // A teleport takes anyone, also a small robot.
+  if (padFor(board, state, i)) return true;
+  if (robot.small) return false;
   // The lantern is always on.
   return (robot.module !== 'none' && robot.module !== 'lantern') || benchAt(state, robot) >= 0 || mirrorAhead(state, i) >= 0;
 }
@@ -349,7 +375,10 @@ function freeze(board: Board, state: State, i: number): State {
 function use(board: Board, state: State, i: number): State {
   const robot = state.robots[i];
   // Nothing works underground.
-  if (robot.carried || robot.small || isBelow(board, state, robot)) return state;
+  if (robot.carried || isBelow(board, state, robot)) return state;
+  const pad = padFor(board, state, i);
+  if (pad) return teleport(board, state, pad);
+  if (robot.small) return state;
   // Carrying comes before swapping, so nobody can leave the lift with a colleague on its back.
   if (state.robots[1 - i].carried) return lift(board, state, i);
   const bench = benchAt(state, robot);
@@ -425,11 +454,6 @@ export function laserBeams(board: Board, state: State): Beam[] {
     return t.kind === 'sensor' && t.robot === i;
   });
   return trace(board, state, (blinking) => (blinking ? state.lit : plate));
-}
-
-/** Where the blinking lasers that are off now will shine, so that it can be shown in advance. */
-export function comingBeams(board: Board, state: State): Beam[] {
-  return state.lit ? [] : trace(board, state, (blinking) => blinking);
 }
 
 /** How long a blinking laser is off and on, and how long it warns before it lights up. */
@@ -528,6 +552,7 @@ export function apply(board: Board, state: State, robot: number, command: Comman
   const next =
     command.type === 'tick' ? tick(board, state)
     : command.type === 'move' ? move(board, state, robot, command.dir)
+    : command.type === 'steer' ? steer(board, state, robot, command.dir)
     : use(board, state, robot);
   return next === state || next.lost ? next : burn(board, next);
 }

@@ -1,7 +1,7 @@
 import { HOLD_MS, STEP_MS } from '../input/repeater';
-import { BELT_MS, type Beam, beltsRun, comingBeams, crackingRobot, DELTA, destroyed, isBelow, isDoorOpen, isExitOpen, isPressed, kindAt, laserBeams, lanternLight, magnetTarget, tileAt } from '../core/rules';
+import { BELT_MS, type Beam, beltsRun, crackingRobot, DELTA, destroyed, isBelow, isDoorOpen, isExitOpen, isPressed, kindAt, laserBeams, lanternLight, magnetTarget, tileAt } from '../core/rules';
 import type { Session } from '../core/session';
-import type { Pos, Robot } from '../core/types';
+import type { Box, Pos, Robot } from '../core/types';
 import { sprite } from './sprites';
 
 
@@ -19,14 +19,20 @@ const ELEVATOR_MS = 500;
 const BELOW_SIZE = 0.68;
 
 /** A piece as drawn: where it is, where it is heading and its time per square. */
-type Shown = Pos & { to?: Pos; pace?: number };
+type Shown = Pos & { to?: Pos; pace?: number; warp?: { from: Pos; born: number } };
+
+/** How long it takes to vanish from one teleport pad and appear on the other. */
+const WARP_MS = 440;
 
 export class Renderer {
   private readonly ctx: CanvasRenderingContext2D;
   /** Positions as drawn; they glide towards the real grid positions. */
-  private shown: { robots: Shown[]; boxes: Shown[] } = { robots: [], boxes: [] };
+  private shown: { robots: Shown[]; boxes: Map<number, Shown> } = { robots: [], boxes: new Map() };
+  /** Crates on their way into a fire. */
+  private burning: { box: Box; from: Pos; to: Pos; born: number }[] = [];
+  private doused: number[] = [];
   /** Time per square for what moves next. */
-  private pace = STEP_MS;
+  private nextPace = STEP_MS;
   private session: Session | null = null;
   private last = 0;
   /** The way each robot is drawn facing, in radians; it turns towards the real direction. */
@@ -64,7 +70,9 @@ export class Renderer {
     const { board, state } = session;
     if (session !== this.session) {
       this.session = session;
-      this.shown = { robots: state.robots.map((p) => ({ ...p })), boxes: state.boxes.map((p) => ({ ...p })) };
+      this.shown = { robots: state.robots.map((p) => ({ ...p })), boxes: new Map(state.boxes.map((b) => [b.id, { x: b.x, y: b.y }])) };
+      this.burning = [];
+      this.doused = state.doused;
       this.dust = [];
       this.treads = state.robots.map(() => [0, 0]);
       this.doors.clear();
@@ -76,11 +84,7 @@ export class Renderer {
       this.diedAt = 0;
       this.headings = state.robots.map((r) => HEADINGS[r.dir]);
     }
-    // Ice does the same to robots.
-    this.glide(this.shown.robots, state.robots, dt, true);
-    // A piston sends a box many tiles in a straight line, which should be seen.
-    this.glide(this.shown.boxes, state.boxes, dt, true);
-    this.pace = STEP_MS;
+    this.follow(board, state, dt, now);
 
     const dpr = window.devicePixelRatio || 1;
     const { clientWidth: w, clientHeight: h } = this.canvas;
@@ -228,10 +232,14 @@ export class Renderer {
     for (const i of this.frosts.keys()) if (!state.frozen.includes(i)) this.frosts.delete(i);
     this.lantern(board, state, s);
 
-    // A faint line shows where a blinking laser will shine, flickering just before it does.
-    const flicker = warning > 0 && Math.floor(now / 90) % 2 === 0;
-    for (const beam of comingBeams(board, state)) {
-      this.beam(beam, s, s * (flicker ? 0.09 : 0.04), `rgba(255, 59, 59, ${flicker ? 0.75 : 0.25})`);
+    // A blinking laser that is about to light up flashes; its beam is not seen until then.
+    if (warning > 0 && !state.lit && Math.floor(now / 90) % 2 === 0) {
+      board.tiles.forEach((tile, i) => {
+        if (tile.kind !== 'emitter' || !tile.blinking) return;
+        const x = (i % board.width) + 0.5 + DELTA[tile.dir].x * 0.3;
+        const y = Math.floor(i / board.width) + 0.5 + DELTA[tile.dir].y * 0.3;
+        this.glow(x * s, y * s, s * 0.45, '255, 70, 70', 0.9);
+      });
     }
 
     // A red beam with a hot core.
@@ -241,26 +249,19 @@ export class Renderer {
       this.beam(beam, s, s * 0.05, '#ffe3e3');
     }
 
-    // A crate burnt up in a fire takes its drawn position with it.
-    this.shown.boxes.length = state.boxes.length;
-    for (const [i, box] of this.shown.boxes.entries()) {
-      const px = box.x * s;
-      const py = box.y * s;
-      if (state.boxes[i].cell) {
-        const seated = tileAt(board, state.boxes[i]).kind === 'socket';
-        if (seated) this.glow((box.x + 0.5) * s, (box.y + 0.5) * s, s * 0.7, '180, 255, 120', 0.3 + Math.sin(now / 250) * 0.12);
-        this.image(seated ? 'cell-lit' : 'cell', px + s * 0.05, py, s * 0.9);
-      } else if (state.boxes[i].mirror) {
-        // It swings round to its new lean.
-        const goal = state.boxes[i].mirror === '/' ? 0 : Math.PI / 2;
-        const from = this.leans[i] ?? goal;
-        const lean = (this.leans[i] = from + Math.sign(goal - from) * Math.min(Math.abs(goal - from), this.frameTime / 120));
-        this.turned('mirror', px + s / 2, py + s / 2, s * 0.92, lean);
-      } else if (state.boxes[i].glass) {
-        this.image('glass', px + s * 0.04, py + s * 0.03, s * 0.92);
-      } else {
-        this.image('crate', px + s * 0.04, py + s * 0.03, s * 0.92);
-      }
+    for (const box of state.boxes) {
+      const shown = this.shown.boxes.get(box.id)!;
+      const at = this.warped(shown, s, now);
+      this.box(board, state, box, at, s, now);
+    }
+    this.burning = this.burning.filter((b) => now - b.born < WARP_MS);
+    for (const { box, from, to, born } of this.burning) {
+      // Into the fire, and then gone.
+      const t = (now - born) / WARP_MS;
+      const slid = Math.min(t * 2.5, 1);
+      const at = { x: from.x + (to.x - from.x) * slid, y: from.y + (to.y - from.y) * slid, k: 1 - Math.max(0, t - 0.4) / 0.6, spin: 0 };
+      this.box(board, state, box, at, s, now);
+      this.glow((to.x + 0.5) * s, (to.y + 0.5) * s, s * 0.8, '255, 150, 40', 0.7 * (1 - t));
     }
 
     this.drawDust(s, now);
@@ -269,9 +270,12 @@ export class Renderer {
     [...state.robots.entries()]
       .sort(([, a], [, b]) => Number(a.carried) - Number(b.carried) || a.y - b.y)
       .forEach(([i, robot]) => {
-        const at = this.shown.robots[i];
-        const moving = !robot.carried && (at.x !== robot.x || at.y !== robot.y);
-        if (moving && now - (this.dust.at(-1)?.born ?? 0) > 60) this.dust.push({ x: at.x, y: at.y, born: now });
+        const shown = this.shown.robots[i];
+        const at = this.warped(shown, s, now);
+        const moving = !robot.carried && (shown.x !== robot.x || shown.y !== robot.y || !!shown.warp);
+        // A belt carries a robot without its treads turning.
+        const driving = moving && !shown.warp && shown.pace !== BELT_MS;
+        if (driving && now - (this.dust.at(-1)?.born ?? 0) > 60) this.dust.push({ x: at.x, y: at.y, born: now });
         // Turn the shortest way round.
         const turn = Math.atan2(Math.sin(HEADINGS[robot.dir] - this.headings[i]), Math.cos(HEADINGS[robot.dir] - this.headings[i]));
         this.headings[i] += Math.sign(turn) * Math.min(Math.abs(turn), dt / 110);
@@ -281,16 +285,17 @@ export class Renderer {
         const shake = cracking?.robot === i ? Math.sin(now / 22) * crumbling * 0.035 : 0;
         ctx.save();
         ctx.translate((at.x + 0.5 + shake) * s, (at.y + (robot.carried ? 0.15 : 0.5)) * s);
-        ctx.scale(scale, scale);
+        ctx.scale(scale * at.k, scale * at.k);
+        ctx.rotate(at.spin);
         ctx.globalAlpha = 1 - depth * 0.3;
         // Rolling drives both treads the same way; turning drives them against each other.
         const spin = Math.abs(turn) > 0.05 ? Math.sign(turn) : 0;
-        const roll = moving ? 1 : 0;
+        const roll = driving ? 1 : 0;
         this.treads[i] = [this.treads[i][0] + (dt / 45) * (spin || roll), this.treads[i][1] + (dt / 45) * (spin ? -spin : roll)];
         // The death starts when the robot has rolled into what kills it.
         const death = dead.includes(i) && !moving ? Math.min((now - this.diedAt) / DEATH_MS, 1) : 0;
         if (death > 0) this.death(state.lost!, robot, i, s, death, now);
-        else this.robot(robot, i, this.headings[i], s, activeRobots.includes(i), now, moving);
+        else this.robot(robot, i, this.headings[i], s, activeRobots.includes(i), now, driving);
         ctx.restore();
       });
   }
@@ -457,30 +462,107 @@ export class Renderer {
   }
 
   /**
-   * The step a press begins with rolls until the repeat takes over, so that holding a direction
-   * carries on without a stop.
+   * Sets the time per square for what moves next. The step a press begins with rolls until the
+   * repeat takes over, and a belt takes its whole tick, so that both carry on without a stop.
    */
-  startRolling(): void {
-    this.pace = HOLD_MS;
+  pace(ms: number): void {
+    this.nextPace = ms;
   }
 
-  private glide(shown: Shown[], target: Pos[], dt: number, slides = false): void {
-    // A restart brings back a box that had burnt up.
-    for (let i = shown.length; i < target.length; i++) shown[i] = { x: target[i].x, y: target[i].y };
-    target.forEach((t, i) => {
-      const p = shown[i];
-      // A restart can jump far; snap instead of sliding through walls.
-      const straight = t.x === p.x || t.y === p.y;
-      if (p.to?.x !== t.x || p.to.y !== t.y) {
-        p.to = { x: t.x, y: t.y };
-        // Ice and pistons send things several squares, which keep the ordinary speed.
-        p.pace = Math.abs(t.x - p.x) + Math.abs(t.y - p.y) > 1.01 ? STEP_MS : this.pace;
+  /** The direction was let go before it repeated: finish the step at the ordinary speed. */
+  hurry(): void {
+    for (const p of [...this.shown.robots, ...this.shown.boxes.values()]) {
+      if (p.pace === HOLD_MS) p.pace = STEP_MS;
+    }
+    this.nextPace = STEP_MS;
+  }
+
+  /** Moves the drawn pieces towards where they really are. */
+  private follow(board: Session['board'], state: Session['state'], dt: number, now: number): void {
+    state.robots.forEach((robot, i) => this.glide(board, this.shown.robots[i], robot, dt, now));
+    const left = new Map(this.shown.boxes);
+    for (const box of state.boxes) {
+      const shown = left.get(box.id);
+      left.delete(box.id);
+      // A restart brings back a box that had burnt up.
+      if (shown) this.glide(board, shown, box, dt, now);
+      else this.shown.boxes.set(box.id, { x: box.x, y: box.y });
+    }
+    // A box that is gone went into the fire that has just gone out.
+    const fire = state.doused.find((n) => !this.doused.includes(n));
+    for (const [id, from] of left) {
+      this.shown.boxes.delete(id);
+      if (fire === undefined) continue;
+      const to = { x: fire % board.width, y: Math.floor(fire / board.width) };
+      this.burning.push({ box: { id, ...from, cell: false, glass: false }, from, to, born: now });
+    }
+    this.doused = state.doused;
+    this.nextPace = STEP_MS;
+  }
+
+  private glide(board: Session['board'], p: Shown, t: Pos, dt: number, now: number): void {
+    const dx = Math.abs(t.x - p.x);
+    const dy = Math.abs(t.y - p.y);
+    if (p.to?.x !== t.x || p.to.y !== t.y) {
+      const pad = (at: Pos) => tileAt(board, at).kind === 'teleport';
+      const from = p.to ?? p;
+      if (pad(from) && pad(t) && Math.abs(t.x - from.x) + Math.abs(t.y - from.y) > 1) {
+        p.warp = { from: { x: from.x, y: from.y }, born: now };
+        Object.assign(p, { x: t.x, y: t.y });
       }
-      const max = dt / (p.pace ?? STEP_MS); // tiles per frame
-      if (!(slides && straight) && Math.abs(t.x - p.x) + Math.abs(t.y - p.y) > 1.5) Object.assign(p, { x: t.x, y: t.y });
-      p.x += Math.max(-max, Math.min(max, t.x - p.x));
-      p.y += Math.max(-max, Math.min(max, t.y - p.y));
-    });
+      p.to = { x: t.x, y: t.y };
+      // Ice and pistons send things several squares, which keep the ordinary speed.
+      p.pace = dx + dy > 1.25 ? STEP_MS : this.nextPace;
+    }
+    // A restart can jump far; snap instead of sliding through walls. Ice and pistons go straight.
+    if (dx > 0.01 && dy > 0.01 && dx + dy > 1.5) Object.assign(p, { x: t.x, y: t.y });
+    const max = dt / (p.pace ?? STEP_MS); // tiles per frame
+    p.x += Math.max(-max, Math.min(max, t.x - p.x));
+    p.y += Math.max(-max, Math.min(max, t.y - p.y));
+  }
+
+  /** Where and how large to draw a piece that may be on its way through a teleport. */
+  private warped(p: Shown, s: number, now: number): Pos & { k: number; spin: number } {
+    const t = p.warp ? (now - p.warp.born) / WARP_MS : 1;
+    if (t >= 1) {
+      p.warp = undefined;
+      return { x: p.x, y: p.y, k: 1, spin: 0 };
+    }
+    // Vanishes on the first pad, then appears on the second, with a ring of light at each.
+    const at = t < 0.5 ? p.warp!.from : p;
+    const k = Math.abs(1 - 2 * t);
+    const ctx = this.ctx;
+    ctx.strokeStyle = `rgba(120, 230, 255, ${1 - k})`;
+    ctx.lineWidth = s * 0.08;
+    ctx.beginPath();
+    ctx.arc((at.x + 0.5) * s, (at.y + 0.5) * s, s * (0.15 + 0.45 * k), 0, Math.PI * 2);
+    ctx.stroke();
+    return { x: at.x, y: at.y, k, spin: (1 - k) * Math.PI * 2 };
+  }
+
+  private box(board: Session['board'], state: Session['state'], box: Box, at: Pos & { k: number; spin: number }, s: number, now: number): void {
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.translate((at.x + 0.5) * s, (at.y + 0.5) * s);
+    ctx.scale(at.k, at.k);
+    ctx.rotate(at.spin);
+    const [px, py] = [-s / 2, -s / 2];
+    if (box.cell) {
+      const seated = tileAt(board, box).kind === 'socket';
+      if (seated) this.glow(0, 0, s * 0.7, '180, 255, 120', 0.3 + Math.sin(now / 250) * 0.12);
+      this.image(seated ? 'cell-lit' : 'cell', px + s * 0.05, py, s * 0.9);
+    } else if (box.mirror) {
+      // It swings round to its new lean.
+      const goal = box.mirror === '/' ? 0 : Math.PI / 2;
+      const from = this.leans[box.id] ?? goal;
+      const lean = (this.leans[box.id] = from + Math.sign(goal - from) * Math.min(Math.abs(goal - from), this.frameTime / 120));
+      this.turned('mirror', 0, 0, s * 0.92, lean);
+    } else if (box.glass) {
+      this.image('glass', px + s * 0.04, py + s * 0.03, s * 0.92);
+    } else {
+      this.image('crate', px + s * 0.04, py + s * 0.03, s * 0.92);
+    }
+    ctx.restore();
   }
 
   private beam(beam: Beam, s: number, thick: number, color: string): void {

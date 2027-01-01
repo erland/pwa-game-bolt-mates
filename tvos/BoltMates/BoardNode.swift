@@ -7,6 +7,8 @@ final class BoardNode: SKNode {
     private let laserLayer = SKNode()
     private let comingLayer = SKNode()
     private var shownLasers = ""
+    /// Tile indices that were on fire last time.
+    private var fires: Set<Int> = []
     /// Time per square for what moves next.
     var pace = Repeater.step
     private let lightLayer = SKNode()
@@ -14,7 +16,7 @@ final class BoardNode: SKNode {
     private var tileNodes: [Int: (key: String, node: SKNode)] = [:]
     private var doorNodes: [Int: DoorNode] = [:]
     private var robotNodes: [RobotNode] = []
-    private var boxNodes: [PieceNode] = []
+    private var boxNodes: [Int: PieceNode] = [:]
     private var shownLevel = -1
     private var side: CGFloat = 0
     private var view: GameView?
@@ -52,18 +54,31 @@ final class BoardNode: SKNode {
             lightLayer.removeAllChildren()
             lightNodes = [:]
             shownLasers = ""
-            (robotNodes + boxNodes).forEach { $0.removeFromParent() }
+            (robotNodes + Array(boxNodes.values)).forEach { $0.removeFromParent() }
             robotNodes = view.robots.indices.map { RobotNode(number: $0, side: side) }
             robotNodes.forEach(addChild)
-            boxNodes = []
+            boxNodes = [:]
+            fires = []
         }
-        // A crate burns up in a fire, and a restart brings it back.
-        while boxNodes.count > view.boxes.count { boxNodes.removeLast().removeFromParent() }
-        while boxNodes.count < view.boxes.count {
+        // A box that is gone went into the fire that has just gone out.
+        let burning = Set(view.tiles.indices.filter { view.tiles[$0].kind == .fire })
+        let doused = fires.subtracting(burning).first
+        fires = burning
+        let present = Set(view.boxes.map(\.id))
+        for (id, node) in boxNodes where !present.contains(id) {
+            boxNodes[id] = nil
+            guard let doused else {
+                node.removeFromParent()
+                continue
+            }
+            burn(node, into: GridPoint(x: doused % view.width, y: doused / view.width))
+        }
+        // A restart brings back a box that had burnt up.
+        for box in view.boxes where boxNodes[box.id] == nil {
             let node = PieceNode()
             node.zPosition = 2
             addChild(node)
-            boxNodes.append(node)
+            boxNodes[box.id] = node
         }
 
         drawTiles(view)
@@ -71,9 +86,10 @@ final class BoardNode: SKNode {
         drawBeams(view, active: active)
         drawLasers(view)
 
-        for (i, box) in view.boxes.enumerated() {
-            draw(box, seated: view.tiles[box.y * view.width + box.x].kind == .socket, in: boxNodes[i])
-            move(boxNodes[i], to: box.position)
+        for box in view.boxes {
+            guard let node = boxNodes[box.id] else { continue }
+            draw(box, seated: view.tiles[box.y * view.width + box.x].kind == .socket, in: node)
+            move(node, to: box.position)
         }
         for (i, robot) in view.robots.enumerated() {
             let node = robotNodes[i]
@@ -85,18 +101,18 @@ final class BoardNode: SKNode {
                 node.die(lost, after: duration)
                 continue
             }
-            if duration > 0, !robot.carried {
+            // Treads stand still on a belt and in a teleport.
+            if duration > 0, !robot.carried, !node.isWarping, node.pace <= Repeater.hold {
                 node.roll(for: duration)
                 puff(at: from)
             }
         }
     }
 
-    /// A faint line shows where a blinking laser will shine, flickering just before it does.
+    /// A blinking laser that is about to light up flashes; its beam is not seen until then.
     /// `progress` is how close it is to lighting up, once that should be shown.
     func warnLasers(_ progress: Double) {
-        let flicker = progress > 0 && Int(progress * 8) % 2 == 0
-        comingLayer.alpha = flicker ? 0.75 : 0.25
+        comingLayer.isHidden = !(progress > 0 && Int(progress * 8) % 2 == 0)
     }
 
     /// The cracks widen and the edge glows while a floor is about to give way.
@@ -143,7 +159,14 @@ final class BoardNode: SKNode {
         let target = point(p)
         guard node.target != target else { return 0 }
         let isNew = node.target == nil
+        let from = node.square
         node.target = target
+        node.square = p
+        if node.isWarping { settle(node) }
+        if let from, isPad(from), isPad(p), abs(from.x - p.x) + abs(from.y - p.y) > 1 {
+            warp(node, to: target)
+            return Self.warpTime
+        }
         // Pistons and ice send things many tiles in a straight line, which should be seen.
         // A restart can jump far; snap instead of sliding through walls.
         let dx = abs(target.x - node.position.x)
@@ -153,7 +176,7 @@ final class BoardNode: SKNode {
             return 0
         }
         // Ice and pistons send things several squares, which keep the ordinary speed.
-        node.pace = max(dx, dy) > side * 1.01 ? Repeater.step : pace
+        node.pace = max(dx, dy) > side * 1.25 ? Repeater.step : pace
         return node.pace * Double(max(dx, dy) / side)
     }
 
@@ -163,7 +186,7 @@ final class BoardNode: SKNode {
     @discardableResult
     func advance(_ elapsed: TimeInterval) -> Bool {
         var moving = false
-        for node in robotNodes + boxNodes {
+        for node in robotNodes + Array(boxNodes.values) where !node.isWarping {
             let limit = side * CGFloat(elapsed / node.pace)
             guard let target = node.target else { continue }
             if node is RobotNode, max(abs(target.x - node.position.x), abs(target.y - node.position.y)) > limit / 2 {
@@ -179,6 +202,70 @@ final class BoardNode: SKNode {
         context.cgContext.setFillColor(UIColor.white.cgColor)
         context.cgContext.fillEllipse(in: CGRect(x: 0, y: 0, width: 64, height: 64))
     })
+
+    /// The direction was let go before it repeated: finish the step at the ordinary speed.
+    func hurry() {
+        for node in robotNodes + Array(boxNodes.values) where node.pace == Repeater.hold {
+            node.pace = Repeater.step
+        }
+    }
+
+    private static let warpTime: TimeInterval = 0.44
+
+    private func isPad(_ p: GridPoint) -> Bool {
+        guard let view else { return false }
+        return view.tiles[p.y * view.width + p.x].kind == .teleport
+    }
+
+    /// Spins away to nothing on one pad and grows back on the other.
+    private func warp(_ node: PieceNode, to target: CGPoint) {
+        let half = Self.warpTime / 2
+        node.isWarping = true
+        ring(at: node.position)
+        node.run(.sequence([
+            .group([.scale(to: 0.05, duration: half), .rotate(byAngle: -.pi * 2, duration: half),
+                    .fadeOut(withDuration: half)]),
+            .run { [weak self, weak node] in
+                node?.position = target
+                self?.ring(at: target)
+            },
+            .group([.scale(to: 1, duration: half), .rotate(byAngle: -.pi * 2, duration: half),
+                    .fadeIn(withDuration: half)]),
+            .run { [weak self, weak node] in
+                if let node { self?.settle(node) }
+            },
+        ]), withKey: "warp")
+    }
+
+    private func settle(_ node: PieceNode) {
+        node.removeAction(forKey: "warp")
+        node.isWarping = false
+        node.setScale(1)
+        node.zRotation = 0
+        node.alpha = 1
+        if let target = node.target { node.position = target }
+    }
+
+    private func ring(at position: CGPoint) {
+        let ring = SKShapeNode(circleOfRadius: side * 0.55)
+        ring.strokeColor = Palette.warp
+        ring.lineWidth = side * 0.08
+        ring.position = position
+        ring.zPosition = 3.5
+        ring.setScale(0.3)
+        addChild(ring)
+        ring.run(.sequence([.group([.scale(to: 1.1, duration: 0.3), .fadeOut(withDuration: 0.3)]), .removeFromParent()]))
+    }
+
+    /// A crate slides into the fire and shrinks away.
+    private func burn(_ node: PieceNode, into p: GridPoint) {
+        ring(at: point(p))
+        node.run(.sequence([
+            .move(to: point(p), duration: 0.18),
+            .group([.scale(to: 0.05, duration: 0.26), .fadeOut(withDuration: 0.26)]),
+            .removeFromParent(),
+        ]))
+    }
 
     /// Dust behind a robot that starts to roll.
     private func puff(at start: CGPoint) {
@@ -456,12 +543,19 @@ final class BoardNode: SKNode {
     private func drawLasers(_ view: GameView) {
         // Only when the light has changed; most steps leave it as it was.
         let mark = { (b: Beam) in "\(b.x),\(b.y),\(b.horizontal),\(b.half?.rawValue ?? "")" }
-        let next = "\(side) \(view.coming.map(mark)) \(view.beams.map(mark))"
+        let next = "\(view.index) \(side) \(view.beams.map(mark))"
         guard next != shownLasers else { return }
         shownLasers = next
         comingLayer.removeAllChildren()
-        for beam in view.coming {
-            comingLayer.addChild(light(beam, width: 0.09, color: Palette.laser))
+        for (i, tile) in view.tiles.enumerated() where tile.kind == .emitter && tile.blinking == true {
+            guard let delta = tile.dir?.delta else { continue }
+            let flash = SKShapeNode(circleOfRadius: side * 0.22)
+            flash.fillColor = Palette.laser
+            flash.strokeColor = .clear
+            flash.position = point(GridPoint(x: i % view.width, y: i / view.width))
+            flash.position.x += CGFloat(delta.x) * side * 0.3
+            flash.position.y -= CGFloat(delta.y) * side * 0.3
+            comingLayer.addChild(flash)
         }
         warnLasers(0)
         laserLayer.removeAllChildren()

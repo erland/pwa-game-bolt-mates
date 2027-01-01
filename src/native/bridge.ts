@@ -4,7 +4,7 @@
  *
  * Built to tvos/BoltMates/Resources/core.js with `npm run build:core`.
  */
-import { beltsRun, beltTime, BLINK_WARN_MS, blinkTime, comingBeams, CRACK_MS, crackingRobot, destroyed, isBelow, isDoorOpen, isExitOpen, isPressed, kindAt, laserBeams, lanternLight, magnetTarget, tileAt } from '../core/rules';
+import { beltsRun, beltTime, BLINK_WARN_MS, blinkTime, CRACK_MS, crackingRobot, destroyed, isBelow, isDoorOpen, isExitOpen, isPressed, kindAt, laserBeams, lanternLight, magnetTarget, tileAt } from '../core/rules';
 import { Session } from '../core/session';
 import type { Dir } from '../core/types';
 import { LEVELS } from '../levels';
@@ -49,7 +49,6 @@ function view(): string {
     beams: laserBeams(board, state).filter((b) => tileAt(board, b).kind !== 'receiver'),
     light: lanternLight(board, state),
     beltTime: beltTime(board, state) / 1000,
-    coming: comingBeams(board, state),
     lit: state.lit,
     blinkTime: blinkTime(board, state) / 1000,
     blinkWarn: BLINK_WARN_MS / 1000,
@@ -74,6 +73,12 @@ export function load(level: number): string {
 
 export function command(robot: number, input: Dir | 'action'): string {
   session.command(robot, input === 'action' ? { type: 'action' } : { type: 'move', dir: input });
+  return view();
+}
+
+/** A press of a direction: turns first, unlike `command`, which the solutions in the tests use. */
+export function steer(robot: number, dir: Dir): string {
+  session.command(robot, { type: 'steer', dir });
   return view();
 }
 

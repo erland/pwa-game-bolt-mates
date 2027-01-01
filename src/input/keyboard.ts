@@ -7,7 +7,7 @@ const WASD: Record<string, Dir> = { KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD
 
 /** The keyboard is one player's: two players take two gamepads. */
 export function bindKeyboard(emit: Emit, menuOpen: () => boolean): Repeater {
-  const repeater = new Repeater();
+  const repeater = new Repeater(() => emit({ type: 'release' }));
 
   window.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;

@@ -43,7 +43,7 @@ export function parseLevel(data: LevelData): { board: Board; state: State } {
       else if (c === ']') tile = { kind: 'belt', dir: 'down' };
       else if (c === 'Y' || c === 'Z') tile = { kind: 'receiver', id: c === 'Y' ? 'a' : 'b' };
       else if (c === '?') tile = { kind: 'hidden' };
-      else if (c === '/' || c === '\\') boxes.push({ x, y, cell: false, glass: false, mirror: c });
+      else if (c === '/' || c === '\\') boxes.push({ id: boxes.length, x, y, cell: false, glass: false, mirror: c });
       else if (c === '1' || c === '2') starts[Number(c) - 1] = { x, y };
       else if (c === '+') tile = { kind: 'socket' };
       else if (c === '=') tile = { kind: 'tube' };
@@ -52,7 +52,7 @@ export function parseLevel(data: LevelData): { board: Board; state: State } {
         tile = { kind: 'bench' };
         benches.push({ x, y, module: data.benches?.[benches.length] ?? 'none' });
       }
-      else if (c === '$' || c === '%' || c === 'G') boxes.push({ x, y, cell: c === '%', glass: c === 'G' });
+      else if (c === '$' || c === '%' || c === 'G') boxes.push({ id: boxes.length, x, y, cell: c === '%', glass: c === 'G' });
       else if (c === '!') tile = { kind: 'fire' };
       else if (c === '-') tile = { kind: 'ice' };
       else if (c === 'x') tile = { kind: 'crack' };

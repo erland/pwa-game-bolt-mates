@@ -72,6 +72,7 @@ final class GameScene: SKScene {
             self?.refresh()
             self?.redrawMenu?()
         }
+        input.onRelease = { [weak self] in self?.board.hurry() }
         input.start()
         #if DEBUG
         // Launch argument: -timing YES
@@ -154,10 +155,13 @@ final class GameScene: SKScene {
         guard menu == nil, game.lost == nil, !game.solved else { return }
         rolled += elapsed
         guard rolled >= game.beltTime else { return }
-        rolled = 0
+        // What is left over counts towards the next tick, so that the things roll without a stop.
+        rolled -= game.beltTime
+        board.pace = game.beltTime
         game = core.tick()
         sounds.play(game.sounds)
         refresh()
+        board.pace = Repeater.step
         showOutcome()
     }
 
@@ -221,7 +225,7 @@ final class GameScene: SKScene {
             #endif
             // Rolls until the repeat takes over, so that holding carries on without a stop.
             if first { board.pace = Repeater.hold }
-            game = core.move(robot: robot(player), direction)
+            game = core.steer(robot: robot(player), direction)
             sounds.play(game.sounds)
         case let .use(player):
             game = core.use(robot: robot(player))

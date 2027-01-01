@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BLINK_OFF_MS, BLINK_ON_MS, blinkTime, comingBeams, crackingRobot, destroyed, isBelow, isExitOpen, isPressed, kindAt, laserBeams } from '../src/core/rules';
+import { BLINK_OFF_MS, BLINK_ON_MS, blinkTime, crackingRobot, destroyed, isBelow, isExitOpen, isPressed, kindAt, laserBeams } from '../src/core/rules';
 import { Session } from '../src/core/session';
 import type { LevelData, Module } from '../src/core/types';
 
@@ -264,16 +264,56 @@ describe('shrinking machine', () => {
 });
 
 describe('teleport', () => {
-  it('moves robots and boxes to the other pad when it is free', () => {
+  it('only takes a robot that uses it, and only when the other pad is free', () => {
     const s = new Session(level(['1o..o.', '2.....']));
     s.command(0, right);
+    expect(s.state.robots[0].x).toBe(1);
+    s.command(0, action);
     expect(s.state.robots[0].x).toBe(4);
+    expect(s.sounds).toContain('teleport');
+    s.command(0, action); // and back again
+    expect(s.state.robots[0].x).toBe(1);
+  });
 
-    const box = new Session(level(['1$o.o.', '2.....']));
-    box.command(0, right);
-    expect(box.state.boxes[0].x).toBe(4);
-    box.command(0, right); // the far pad is taken, so the robot stays on the near one
-    expect(box.state.robots[0].x).toBe(2);
+  it('sends what stands on a pad when a robot facing it uses it', () => {
+    const s = new Session(level(['1$o.o.', '2.....']));
+    s.command(0, right);
+    expect(s.state.boxes[0].x).toBe(2);
+    s.command(0, action);
+    expect(s.state.boxes[0].x).toBe(4);
+    s.state = { ...s.state, robots: [{ ...s.state.robots[0], x: 2 }, s.state.robots[1]] };
+    expect(s.command(0, action)).toBe(false); // the far pad is taken
+  });
+
+  it('takes a small robot too', () => {
+    const s = new Session(level(['1mo.o', '2....']));
+    s.command(0, right);
+    s.command(0, right);
+    s.command(0, action);
+    expect(s.state.robots[0]).toMatchObject({ x: 4, small: true });
+  });
+});
+
+describe('a press of a direction', () => {
+  const steer = { type: 'steer', dir: 'down' } as const;
+
+  it('turns a robot that faces elsewhere, and moves it the next time', () => {
+    const s = new Session(level(['12', '..']));
+    s.state = { ...s.state, robots: [{ ...s.state.robots[0], dir: 'right' }, s.state.robots[1]] };
+    s.command(0, steer);
+    expect(s.state.robots[0]).toMatchObject({ y: 0, dir: 'down' });
+    expect(s.sounds).not.toContain('kor');
+    s.command(0, steer);
+    expect(s.state.robots[0].y).toBe(1);
+  });
+});
+
+describe('a box', () => {
+  it('keeps its id when another one burns up', () => {
+    const s = new Session(level(['1$!%.+', '2.....']));
+    const cell = s.state.boxes[1].id;
+    s.command(0, right);
+    expect(s.state.boxes.map((b) => b.id)).toEqual([cell]);
   });
 });
 
@@ -325,7 +365,6 @@ describe('blinking lasers', () => {
   it('are off at first and then switch on and off while waiting', () => {
     const s = blinking();
     expect(laserBeams(s.board, s.state)).toHaveLength(0);
-    expect(comingBeams(s.board, s.state)).toHaveLength(1);
     expect(blinkTime(s.board, s.state)).toBe(BLINK_OFF_MS);
     s.command(0, wait);
     expect(laserBeams(s.board, s.state)).toHaveLength(1);

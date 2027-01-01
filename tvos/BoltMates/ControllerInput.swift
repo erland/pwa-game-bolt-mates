@@ -9,6 +9,8 @@ final class ControllerInput {
     var onAction: (InputAction) -> Void = { _ in }
     /// Called when controllers come and go.
     var onChange: () -> Void = {}
+    /// Called when a held direction has been let go.
+    var onRelease: () -> Void = {}
 
     private let repeater = Repeater()
     private var held: [String: Bool] = [:]
@@ -27,6 +29,7 @@ final class ControllerInput {
     private(set) var canPlayTwo = false
 
     func start() {
+        repeater.onRelease = { [weak self] in self?.onRelease() }
         let center = NotificationCenter.default
         for name in [Notification.Name.GCControllerDidConnect, .GCControllerDidDisconnect] {
             observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in

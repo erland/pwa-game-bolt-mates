@@ -27,6 +27,7 @@ final class GameCore {
 
     func load(level: Int) -> GameView { call("load", level) }
     func move(robot: Int, _ direction: Direction) -> GameView { call("command", robot, direction.rawValue) }
+    func steer(robot: Int, _ direction: Direction) -> GameView { call("steer", robot, direction.rawValue) }
     func use(robot: Int) -> GameView { call("command", robot, "action") }
     func tick() -> GameView { call("tick") }
     func blink() -> GameView { call("blink") }
