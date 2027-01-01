@@ -292,7 +292,7 @@ final class BoardNode: SKNode {
         }
         for n in 0..<14 {
             let spark = SKSpriteNode(texture: Self.dot, size: CGSize(width: side * 0.12, height: side * 0.12))
-            spark.color = n % 2 == 1 ? color : Palette.spark
+            spark.color = n % 2 == 1 ? color : Palette.confetti
             spark.colorBlendFactor = 1
             spark.position = center
             spark.zPosition = 5
