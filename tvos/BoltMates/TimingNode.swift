@@ -17,6 +17,8 @@ final class TimingNode: SKNode {
     private var hasMoved = false
     private var longestStop = 0
     private var presses = 0
+    private var source = "-"
+    private var gap = "-"
 
     override init() {
         super.init()
@@ -40,8 +42,8 @@ final class TimingNode: SKNode {
             pace = String(format: "%.0f–%.0f ms", low * 1000, high * 1000)
         }
         label.text = String(
-            format: "bild %.0f ms, steg %.0f ms\nstopp %d bilder, tryck %d\ntakt %@",
-            longestFrame * 1000, slowestStep * 1000, longestStop, presses, pace
+            format: "bild %.0f ms, steg %.0f ms\nstopp %d bilder, tryck %d\ntakt %@\nkälla %@, glapp %@",
+            longestFrame * 1000, slowestStep * 1000, longestStop, presses, pace, source, gap
         )
         shownAt = clock
         longestFrame = 0
@@ -51,8 +53,12 @@ final class TimingNode: SKNode {
         intervals = []
     }
 
-    func press(_ count: Int) {
+    func press(_ count: Int, from control: String, after released: TimeInterval?) {
+        guard count > 0 else { return }
         presses += count
+        source = control
+        // Kept on screen until the next one, so that it can be read.
+        if let released { gap = String(format: "%.0f ms", released * 1000) }
     }
 
     /// A step was taken, and the game core needed this long for it.

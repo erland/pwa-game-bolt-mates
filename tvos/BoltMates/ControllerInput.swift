@@ -1,4 +1,5 @@
 import GameController
+import QuartzCore
 
 /// Turns game controllers and the Siri Remote into `InputAction`s.
 ///
@@ -13,6 +14,10 @@ final class ControllerInput {
     private var held: [String: Bool] = [:]
     /// How many times a direction has been pressed; for the timing display.
     private(set) var presses = 0
+    /// Which kind of control last pressed a direction, and how long it had just been let go.
+    private(set) var source = "-"
+    private(set) var gap: TimeInterval?
+    private var releasedAt: [String: TimeInterval] = [:]
     /// Where each player's stick points.
     private var sticks: [Int: Direction] = [:]
     private var observers: [NSObjectProtocol] = []
@@ -39,6 +44,7 @@ final class ControllerInput {
         repeater.releaseAll()
         held.removeAll()
         sticks.removeAll()
+        releasedAt.removeAll()
     }
 
     /// Called every frame, to repeat held directions.
@@ -76,7 +82,10 @@ final class ControllerInput {
                 (.up, pad.dpad.up), (.down, pad.dpad.down), (.left, pad.dpad.left), (.right, pad.dpad.right),
             ]
             for (direction, button) in buttons {
-                self.setDirection(direction, held: button.isPressed || stick == direction, player: player)
+                self.setDirection(
+                    direction, held: button.isPressed || stick == direction, player: player,
+                    from: button.isPressed ? "styrkors" : "spak"
+                )
             }
         }
         pad.dpad.valueChangedHandler = { _, _, _ in update() }
@@ -108,7 +117,7 @@ final class ControllerInput {
             ]
             for (direction, button) in buttons {
                 button.pressedChangedHandler = { [weak self] _, _, pressed in
-                    self?.setDirection(direction, held: pressed, player: player)
+                    self?.setDirection(direction, held: pressed, player: player, from: "fjärr")
                 }
             }
             let middle = profile.buttons[GCInputDirectionalCenterButton] ?? remote.buttonA
@@ -121,13 +130,13 @@ final class ControllerInput {
                 if pressed {
                     walking = Self.direction(x: remote.dpad.xAxis.value, y: remote.dpad.yAxis.value)
                     if let walking {
-                        self.setDirection(walking, held: true, player: player)
+                        self.setDirection(walking, held: true, player: player, from: "fjärr")
                     } else {
                         self.onAction(.use(player: player))
                     }
                 } else if let direction = walking {
                     walking = nil
-                    self.setDirection(direction, held: false, player: player)
+                    self.setDirection(direction, held: false, player: player, from: "fjärr")
                 }
             }
         }
@@ -142,14 +151,18 @@ final class ControllerInput {
         }
     }
 
-    private func setDirection(_ direction: Direction, held isHeld: Bool, player: Int) {
+    private func setDirection(_ direction: Direction, held isHeld: Bool, player: Int, from control: String) {
         let id = "\(player):\(direction.rawValue)"
         guard (held[id] ?? false) != isHeld else { return }
         held[id] = isHeld
         if isHeld {
             presses += 1
+            source = control
+            let since = releasedAt[id].map { CACurrentMediaTime() - $0 }
+            gap = since.flatMap { $0 < 0.5 ? $0 : nil }
             repeater.press(id) { [weak self] in self?.onAction(.direction(player: player, direction)) }
         } else {
+            releasedAt[id] = CACurrentMediaTime()
             repeater.release(id)
         }
     }

@@ -97,7 +97,7 @@ final class GameScene: SKScene {
         let moving = board.advance(elapsed)
         #if DEBUG
         timing?.motion(moving)
-        timing?.press(input.presses - countedPresses)
+        timing?.press(input.presses - countedPresses, from: input.source, after: input.gap)
         countedPresses = input.presses
         #endif
         mourn(elapsed)

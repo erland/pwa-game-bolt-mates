@@ -8,9 +8,15 @@ final class Repeater {
     /// How long a direction has to be held before it repeats, so that a tap is one step.
     static let hold: TimeInterval = 0.22
 
+    /// A direction let go for less than this counts as still held. Some controllers, and clicks
+    /// on the Siri Remote, drop out for a moment although the player has not moved their thumb.
+    static let grace: TimeInterval = 0.1
+
     private final class Held {
         let fire: () -> Void
         var wait = Repeater.hold
+        /// How long it has been let go, or nil while held.
+        var released: TimeInterval?
 
         init(_ fire: @escaping () -> Void) { self.fire = fire }
     }
@@ -18,7 +24,10 @@ final class Repeater {
     private var held: [String: Held] = [:]
 
     func press(_ id: String, fire: @escaping () -> Void) {
-        guard held[id] == nil else { return }
+        if let key = held[id] {
+            key.released = nil
+            return
+        }
         // Registered before firing, so that `fire` may release it again (a menu opening, say).
         held[id] = Held(fire)
         fire()
@@ -28,6 +37,12 @@ final class Repeater {
         for (id, key) in held {
             guard held[id] === key else { continue }
             key.wait -= elapsed
+            if let released = key.released {
+                // No steps while let go.
+                key.released = released + elapsed
+                if released + elapsed >= Self.grace { held[id] = nil }
+                continue
+            }
             // The margin swallows rounding errors in the frame times.
             guard key.wait <= 0.0005 else { continue }
             // What is left over counts towards the next step, so the pace does not drift.
@@ -37,7 +52,7 @@ final class Repeater {
     }
 
     func release(_ id: String) {
-        held[id] = nil
+        held[id]?.released = 0
     }
 
     func releaseAll() {
