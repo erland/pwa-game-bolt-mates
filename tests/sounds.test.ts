@@ -33,8 +33,8 @@ describe('sounds', () => {
 
   it('tells of doors, the power cell, the exit and the finish', () => {
     expect(heard(level(['1a.', '2A.']), right)).toContain('dorr');
-    expect(heard(level(['1%+', '*2*']), right)).toEqual(['kor', 'knuff', 'uttag', 'utgang']);
-    const s = new Session(level(['1*', '2*']));
+    expect(heard(level(['1%+', '526']), right)).toEqual(['kor', 'knuff', 'uttag', 'utgang']);
+    const s = new Session(level(['15', '26']));
     s.command(0, right);
     s.command(1, right);
     expect(s.sounds).toContain('klar');

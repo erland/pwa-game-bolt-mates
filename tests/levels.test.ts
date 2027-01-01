@@ -173,6 +173,13 @@ describe('Isstrålen', () => {
   });
 });
 
+describe('the exits', () => {
+  it.each(LEVELS)('of $name are one for each robot', ({ rows }) => {
+    const all = rows.join('');
+    expect([all.split('5').length - 1, all.split('6').length - 1]).toEqual([1, 1]);
+  });
+});
+
 describe('the frame', () => {
   it.each(LEVELS)('of $name is stone all the way round', ({ rows }) => {
     const width = Math.max(...rows.map((r) => r.length));

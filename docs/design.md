@@ -3,7 +3,7 @@
 ## Koncept
 
 Rutnätsbaserat samarbetspussel, Sokoban-inspirerat, med enkel grafik. Två små robotar får igång
-en nedstängd fabrik: få kraftcellerna på plats och ta er båda till utgången.
+en nedstängd fabrik: få kraftcellerna på plats och ta er till varsin utgång.
 
 - 1–2 spelare. Ensam växlar man robot med en knapp.
 - Två spelare kräver varsitt styrdon: två handkontroller, eller på Apple TV en handkontroll och
@@ -181,7 +181,9 @@ Webben och tvOS har samma flöde:
   som står still på sprickan har 1,5 sekunder på sig, sedan rasar golvet och banan får börjas om.
   Tiden står still i menyer.
 - Förstörs en robot spelas det upp (bränd, sprängd av lasern eller störtad), och banan börjas om.
-- Banan är klar när utgången är öppen och båda robotarna står på en utgång. En buren robot räknas inte.
+- Banan är klar när utgången är öppen och båda robotarna står på sin egen utgång, märkt med robotens
+  nummer och färg. En buren robot räknas inte. Robotarna firar en kort stund innan frågan om nästa
+  bana kommer.
 - **Lyft:** Använd plockar upp kollegan framför roboten, och nästa gång sätts den ner framför.
   Lyften når över en låg spärr, både för att plocka upp och sätta ner. Den burna roboten kan
   inte göra något.
@@ -203,7 +205,7 @@ Alla steg (banfil, ordning, lösning, tester, CI och bantabellen) står i
 [AGENTS.md](../AGENTS.md#lägga-till-en-bana). Teckenförklaring för raderna i banfilen:
 
 ```
-' ' tomt   '#' vägg   '.' golv   '~' grop   '*' utgång
+' ' tomt   '#' vägg   '.' golv   '~' grop   '5' '6' utgång för robot 1 eller 2
 '1' '2' robotarnas start   '$' låda
 'a'-'d' knapp   'A'-'D' dörr för knappen med samma bokstav
 'P' 'Q' 'R' 'S' hiss för knapp a, b, c eller d   'u' tunnel

@@ -45,7 +45,7 @@ final class BoardNode: SKNode {
         side = floor(min(size.width / CGFloat(view.width), size.height / CGFloat(view.height)))
 
         // A restart after a destroyed robot begins with whole ones.
-        let revive = view.lost == nil && robotNodes.contains { $0.isDead }
+        let revive = view.lost == nil && !view.solved && robotNodes.contains { $0.isDead || $0.isCelebrating }
         if isNewLevel || revive {
             warn(at: nil, progress: 0)
             tileLayer.removeAllChildren()
@@ -100,6 +100,12 @@ final class BoardNode: SKNode {
             if let lost = view.lost, view.destroyed.contains(i) {
                 node.die(lost, after: duration)
                 continue
+            }
+            if view.solved, !node.isCelebrating {
+                // The last step rolls in first.
+                let arrive = max(duration, 0.25)
+                node.celebrate(after: arrive)
+                cheer(at: point(robot.position), color: Palette.cheer[i], after: arrive)
             }
             // Treads stand still on a belt and in a teleport.
             if duration > 0, !robot.carried, !node.isWarping, node.pace <= Repeater.hold {
@@ -267,6 +273,43 @@ final class BoardNode: SKNode {
         ]))
     }
 
+    /// Rings and sparks in a robot's colour, around its exit.
+    private func cheer(at center: CGPoint, color: UIColor, after delay: TimeInterval) {
+        for ring in 0..<3 {
+            let node = SKShapeNode(circleOfRadius: side * 0.3)
+            node.strokeColor = color
+            node.lineWidth = side * 0.09
+            node.position = center
+            node.zPosition = 5
+            node.alpha = 0
+            addChild(node)
+            node.run(.sequence([
+                .wait(forDuration: delay + Double(ring) * 0.35),
+                .fadeIn(withDuration: 0),
+                .group([.scale(to: 4, duration: 0.7), .fadeOut(withDuration: 0.7)]),
+                .removeFromParent(),
+            ]))
+        }
+        for n in 0..<14 {
+            let spark = SKSpriteNode(texture: Self.dot, size: CGSize(width: side * 0.12, height: side * 0.12))
+            spark.color = n % 2 == 1 ? color : Palette.spark
+            spark.colorBlendFactor = 1
+            spark.position = center
+            spark.zPosition = 5
+            spark.alpha = 0
+            addChild(spark)
+            let angle = CGFloat(n) / 14 * .pi * 2
+            let reach = side * (1 + CGFloat(n % 3) * 0.45)
+            let fly = SKAction.moveBy(x: cos(angle) * reach, y: sin(angle) * reach - side * 0.6, duration: 1.4)
+            fly.timingMode = .easeOut
+            spark.run(.sequence([
+                .wait(forDuration: delay), .fadeIn(withDuration: 0),
+                .group([fly, .sequence([.wait(forDuration: 0.7), .fadeOut(withDuration: 0.7)])]),
+                .removeFromParent(),
+            ]))
+        }
+    }
+
     /// Dust behind a robot that starts to roll.
     private func puff(at start: CGPoint) {
         for x in [CGFloat(-0.2), 0.2] {
@@ -376,7 +419,7 @@ final class BoardNode: SKNode {
             if let delta = tile.dir?.delta { emitter.zRotation = atan2(CGFloat(-delta.y), CGFloat(delta.x)) }
             add(emitter, to: node, z: 0.1)
         case .exit:
-            add(Art.sprite(active ? "exit-on" : "exit-off", size: s), to: node, z: 0.1)
+            add(Art.sprite("exit-\((tile.robot ?? 0) + 1)-\(active ? "on" : "off")", size: s), to: node, z: 0.1)
             if active { add(glow(s * 1.2, Palette.cellGlow, alpha: 0.35), to: node, z: 0.2) }
         case .hurdle:
             // Turned a quarter when the way through runs up and down.

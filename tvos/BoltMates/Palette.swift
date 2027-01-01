@@ -25,6 +25,8 @@ enum Palette {
     static let tunnelStone = UIColor(hex: 0x3d332e)
     static let grating = UIColor(hex: 0x4a3b36)
     static let warp = UIColor(hex: 0x78e6ff)
+    static let cheer = [UIColor(hex: 0xf7943e), UIColor(hex: 0x45c2b4)]
+    static let spark = UIColor(hex: 0xfff3b0)
     static let lanternLight = UIColor(hex: 0xffd45c)
     static let pitEdge = UIColor(hex: 0x4a2c1f)
     static let shadow = UIColor(hex: 0x28120a).withAlphaComponent(0.32)

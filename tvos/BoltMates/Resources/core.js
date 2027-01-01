@@ -646,12 +646,16 @@ var BoltMates = (function(exports) {
 		return state.boxes.filter((b) => b.cell && tileAt(board, b).kind === "socket").length === board.tiles.filter((t) => t.kind === "socket").length;
 	}
 	function isSolved(board, state) {
-		return !state.lost && isExitOpen(board, state) && state.robots.every((r) => !r.carried && tileAt(board, r).kind === "exit");
+		return !state.lost && isExitOpen(board, state) && state.robots.every((r, i) => {
+			const t = tileAt(board, r);
+			return !r.carried && t.kind === "exit" && t.robot === i;
+		});
 	}
 	// src/core/level.ts
 	/**
 	* Level legend:
-	*   ' ' void    '#' wall    '.' floor    '~' pit    '*' exit
+	*   ' ' void    '#' wall    '.' floor    '~' pit
+	*   '5' '6' exit for robot 1 or 2, one of each
 	*   '1' '2' robot start    '$' box
 	*   '%' power cell   '+' socket for a power cell
 	*   '=' tube: boxes and cells pass through, robots do not fit
@@ -679,7 +683,10 @@ var BoltMates = (function(exports) {
 			if (c === " ") tile = { kind: "void" };
 			else if (c === "#") tile = { kind: "wall" };
 			else if (c === "~") tile = { kind: "pit" };
-			else if (c === "*") tile = { kind: "exit" };
+			else if (c === "5" || c === "6") tile = {
+				kind: "exit",
+				robot: c === "5" ? 0 : 1
+			};
 			else if (c >= "a" && c <= "d") tile = {
 				kind: "button",
 				id: c
@@ -939,12 +946,12 @@ var BoltMates = (function(exports) {
 			modules: ["none", "none"],
 			rows: [
 				"###########",
-				"#1..#....*#",
+				"#1..#....5#",
 				"#...A..b..#",
 				"#...#.....#",
 				"###########",
 				"#...#.....#",
-				"#2a.B....*#",
+				"#2a.B....6#",
 				"#...#.....#",
 				"###########"
 			]
@@ -957,10 +964,10 @@ var BoltMates = (function(exports) {
 			rows: [
 				"############",
 				"#####$######",
-				"#2.......A*#",
+				"#2.......A6#",
 				"#.......a###",
 				"#~~~~~~~~###",
-				"#1.......A*#",
+				"#1.......A5#",
 				"############"
 			]
 		},
@@ -976,7 +983,7 @@ var BoltMates = (function(exports) {
 				"#......#####",
 				"#......===+#",
 				"#2.....#####",
-				"#....**#####",
+				"#....65#####",
 				"############"
 			]
 		},
@@ -987,7 +994,7 @@ var BoltMates = (function(exports) {
 			modules: ["piston", "none"],
 			rows: [
 				"############",
-				"#*A..####*##",
+				"#5A..####6##",
 				"##.$.####A##",
 				"#....==.a.##",
 				"#.1..##.####",
@@ -1005,8 +1012,8 @@ var BoltMates = (function(exports) {
 				"###########",
 				"#&.########",
 				"##A###....#",
-				"#1...^.%.*#",
-				"#.a2*#..+.#",
+				"#1...^.%.6#",
+				"#.a25#..+.#",
 				"###########"
 			]
 		},
@@ -1017,10 +1024,10 @@ var BoltMates = (function(exports) {
 			modules: ["none", "none"],
 			rows: [
 				"##########",
-				"#1..#...*#",
+				"#1..#...5#",
 				"#.$.#....#",
 				"#...!.%..#",
-				"#2..#..+*#",
+				"#2..#..+6#",
 				"##########"
 			]
 		},
@@ -1031,7 +1038,7 @@ var BoltMates = (function(exports) {
 			modules: ["none", "none"],
 			rows: [
 				"##########",
-				"#2.....**#",
+				"#2.....65#",
 				"######..##",
 				"#1%-----.#",
 				"######+###",
@@ -1047,9 +1054,9 @@ var BoltMates = (function(exports) {
 				"############",
 				"##2......###",
 				"##..G.$..###",
-				"#>......D*##",
+				"#>......D6##",
 				"############",
-				"##1..3..*###",
+				"##1..3..5###",
 				"############"
 			]
 		},
@@ -1061,10 +1068,10 @@ var BoltMates = (function(exports) {
 			rows: [
 				"###########",
 				"#.m.#..m..#",
-				"#1..:..%+*#",
+				"#1..:..%+5#",
 				"#2..#a...##",
 				"###A#######",
-				"###*#######",
+				"###6#######",
 				"###########"
 			]
 		},
@@ -1075,10 +1082,10 @@ var BoltMates = (function(exports) {
 			modules: ["none", "none"],
 			rows: [
 				"############",
-				"#1..#.....*#",
+				"#1..#.....5#",
 				"#.%.#......#",
 				"#..o#.o.+..#",
-				"#2..#.....*#",
+				"#2..#.....6#",
 				"############"
 			]
 		},
@@ -1089,9 +1096,9 @@ var BoltMates = (function(exports) {
 			modules: ["none", "none"],
 			rows: [
 				"###########",
-				"#1...#...*#",
+				"#1...#...6#",
 				"#..%.x..+.#",
-				"#2.m.#...*#",
+				"#2.m.#...5#",
 				"###########"
 			]
 		},
@@ -1103,9 +1110,9 @@ var BoltMates = (function(exports) {
 			rows: [
 				"#############",
 				"###W#####W###",
-				"#1....A.b..*#",
+				"#1....A.b..5#",
 				"###.#####.###",
-				"#2...a..B..*#",
+				"#2...a..B..6#",
 				"#############"
 			]
 		},
@@ -1116,11 +1123,11 @@ var BoltMates = (function(exports) {
 			modules: ["none", "none"],
 			rows: [
 				"###########",
-				"#1..###..*#",
+				"#1..###..6#",
 				"#.a.###.b.#",
 				"#..PuuuQ..#",
 				"#.b.###.a.#",
-				"#2..###..*#",
+				"#2..###..5#",
 				"###########"
 			]
 		},
@@ -1132,9 +1139,9 @@ var BoltMates = (function(exports) {
 			rows: [
 				"##############",
 				"#####Y########",
-				"##3......#a.*#",
+				"##3......#a.6#",
 				"##.......A...#",
-				"#>.\\.....#..*#",
+				"#>.\\.....#..5#",
 				"##1.2....#####",
 				"##############"
 			]
@@ -1151,7 +1158,7 @@ var BoltMates = (function(exports) {
 				"#......%#",
 				"#..(((((#",
 				"#2..#####",
-				"#.+**####",
+				"#.+56####",
 				"#########"
 			]
 		},
@@ -1162,9 +1169,9 @@ var BoltMates = (function(exports) {
 			modules: ["lantern", "none"],
 			rows: [
 				"###########",
-				"#1..???..*#",
+				"#1..???..5#",
 				"#.#########",
-				"#2..???..*#",
+				"#2..???..6#",
 				"###########"
 			]
 		},
@@ -1175,9 +1182,9 @@ var BoltMates = (function(exports) {
 			modules: ["ice", "none"],
 			rows: [
 				"##########",
-				"#1.~~~..*#",
+				"#1.~~~..6#",
 				"#...##..##",
-				"#2%.~~~+*#",
+				"#2%.~~~+5#",
 				"##########"
 			]
 		}
@@ -1242,7 +1249,7 @@ var BoltMates = (function(exports) {
 					module: state.benches.find((b) => b.x === p.x && b.y === p.y)?.module
 				};
 				if (tile.kind === "exit") return {
-					kind: tile.kind,
+					...tile,
 					active: isExitOpen(board, state)
 				};
 				if (tile.kind === "emitter") return {

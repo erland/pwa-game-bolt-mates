@@ -30,6 +30,8 @@ final class GameScene: SKScene {
     private var rolled: TimeInterval = 0
     /// How long a robot has been destroyed for.
     private var deadFor: TimeInterval = 0
+    /// How long the level has been solved for.
+    private var wonFor: TimeInterval = 0
 
     // Launch arguments such as `-level 1 -players 2` override the stored values.
     private var wantsTwo = UserDefaults.standard.integer(forKey: "players") == 2
@@ -102,6 +104,7 @@ final class GameScene: SKScene {
         countedPresses = input.presses
         #endif
         mourn(elapsed)
+        celebrate(elapsed)
         pulse(elapsed)
         convey(elapsed)
         if game.cracking != crack.at {
@@ -162,7 +165,6 @@ final class GameScene: SKScene {
         sounds.play(game.sounds)
         refresh()
         board.pace = Repeater.step
-        showOutcome()
     }
 
     private func restartLevel() {
@@ -242,11 +244,17 @@ final class GameScene: SKScene {
         }
         refresh()
         board.pace = Repeater.step
-        showOutcome()
     }
 
-    private func showOutcome() {
-        if game.solved { showWinMenu() }
+    /// Asks what to do next once the robots have celebrated.
+    private func celebrate(_ elapsed: TimeInterval) {
+        guard game.solved else {
+            wonFor = 0
+            return
+        }
+        guard menu == nil else { return }
+        wonFor += elapsed
+        if wonFor >= RobotNode.winTime { showWinMenu() }
     }
 
     private func showLostMenu(_ cause: String) {

@@ -21,7 +21,8 @@ export type Tile =
   | { kind: 'wall' }
   | { kind: 'floor' }
   | { kind: 'pit' }
-  | { kind: 'exit' }
+  /** The goal of one of the robots. */
+  | { kind: 'exit'; robot: number }
   | { kind: 'socket' }
   | { kind: 'tube' }
   | { kind: 'hurdle' }

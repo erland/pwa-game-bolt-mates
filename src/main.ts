@@ -9,7 +9,7 @@ import { connectedGamepads, createGamepadPoller } from './input/gamepad';
 import { bindKeyboard } from './input/keyboard';
 import { bindTouch } from './input/touch';
 import { LEVELS } from './levels';
-import { DEATH_MS, Renderer } from './render/renderer';
+import { DEATH_MS, Renderer, WIN_MS } from './render/renderer';
 import { spriteUrl } from './render/sprites';
 
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
@@ -381,7 +381,6 @@ function handle(input: InputAction): void {
 
 function afterInput(): void {
   refresh();
-  if (session.solved) won();
 }
 
 const keys = bindKeyboard(handle, menuOpen);
@@ -531,6 +530,20 @@ function mourn(dt: number): void {
   if (deadFor >= DEATH_MS) lost();
 }
 
+/** How long the level has been solved for. */
+let wonFor = 0;
+
+/** Asks what to do next once the robots have celebrated. */
+function celebrate(dt: number): void {
+  if (!session.solved) {
+    wonFor = 0;
+    return;
+  }
+  if (menuOpen()) return;
+  wonFor += dt;
+  if (wonFor >= WIN_MS) won();
+}
+
 function frame(now: number): void {
   const dt = Math.min(now - lastFrame, 100);
   // Held directions step before drawing, so that the next roll starts in the same frame.
@@ -541,6 +554,7 @@ function frame(now: number): void {
   convey(dt);
   renderer.draw(session, coop() ? [0, 1] : [active], now, crumble(now), warning);
   mourn(dt);
+  celebrate(dt);
   requestAnimationFrame(frame);
 }
 

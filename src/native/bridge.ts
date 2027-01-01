@@ -35,7 +35,7 @@ function view(): string {
       if (tile.kind === 'elevator') return { ...tile, active: isBelow(board, state, p) };
       if (tile.kind === 'door') return { ...tile, active: isDoorOpen(board, state, p) };
       if (tile.kind === 'bench') return { kind: tile.kind, module: state.benches.find((b) => b.x === p.x && b.y === p.y)?.module };
-      if (tile.kind === 'exit') return { kind: tile.kind, active: isExitOpen(board, state) };
+      if (tile.kind === 'exit') return { ...tile, active: isExitOpen(board, state) };
       if (tile.kind === 'emitter') return { kind: tile.kind, dir: tile.dir, blinking: tile.blinking };
       if (tile.kind === 'sensor') return { kind: tile.kind, robot: tile.robot };
       // A smothered fire is floor and a broken floor is a pit.
