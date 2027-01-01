@@ -214,11 +214,13 @@ final class GameScene: SKScene {
         // Solo, every device steers the active robot. With two players, each steers their own.
         let robot = { (player: Int) in self.isCoop ? player : self.active }
         switch action {
-        case let .direction(player, direction):
+        case let .direction(player, direction, first):
             #if DEBUG
             let started = CACurrentMediaTime()
             defer { timing?.step(CACurrentMediaTime() - started) }
             #endif
+            // Rolls until the repeat takes over, so that holding carries on without a stop.
+            if first { board.pace = Repeater.hold }
             game = core.move(robot: robot(player), direction)
             sounds.play(game.sounds)
         case let .use(player):
@@ -235,6 +237,7 @@ final class GameScene: SKScene {
             return
         }
         refresh()
+        board.pace = Repeater.step
         showOutcome()
     }
 
@@ -258,7 +261,7 @@ final class GameScene: SKScene {
 
     private func handleInMenu(_ menu: MenuNode, _ action: InputAction) {
         switch action {
-        case let .direction(_, direction):
+        case let .direction(_, direction, _):
             menu.moveFocus(direction)
         case .use:
             menu.choose()

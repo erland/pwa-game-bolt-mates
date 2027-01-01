@@ -1,4 +1,4 @@
-import { STEP_MS } from '../input/repeater';
+import { HOLD_MS, STEP_MS } from '../input/repeater';
 import { BELT_MS, type Beam, beltsRun, comingBeams, crackingRobot, DELTA, destroyed, isBelow, isDoorOpen, isExitOpen, isPressed, kindAt, laserBeams, lanternLight, magnetTarget, tileAt } from '../core/rules';
 import type { Session } from '../core/session';
 import type { Pos, Robot } from '../core/types';
@@ -18,10 +18,15 @@ export const DEATH_MS = 1300;
 const ELEVATOR_MS = 500;
 const BELOW_SIZE = 0.68;
 
+/** A piece as drawn: where it is, where it is heading and its time per square. */
+type Shown = Pos & { to?: Pos; pace?: number };
+
 export class Renderer {
   private readonly ctx: CanvasRenderingContext2D;
   /** Positions as drawn; they glide towards the real grid positions. */
-  private shown: { robots: Pos[]; boxes: Pos[] } = { robots: [], boxes: [] };
+  private shown: { robots: Shown[]; boxes: Shown[] } = { robots: [], boxes: [] };
+  /** Time per square for what moves next. */
+  private pace = STEP_MS;
   private session: Session | null = null;
   private last = 0;
   /** The way each robot is drawn facing, in radians; it turns towards the real direction. */
@@ -75,6 +80,7 @@ export class Renderer {
     this.glide(this.shown.robots, state.robots, dt, true);
     // A piston sends a box many tiles in a straight line, which should be seen.
     this.glide(this.shown.boxes, state.boxes, dt, true);
+    this.pace = STEP_MS;
 
     const dpr = window.devicePixelRatio || 1;
     const { clientWidth: w, clientHeight: h } = this.canvas;
@@ -450,14 +456,27 @@ export class Renderer {
     return tileAt(board, tile).kind === 'void' ? null : tile;
   }
 
-  private glide(shown: Pos[], target: Pos[], dt: number, slides = false): void {
+  /**
+   * The step a press begins with rolls until the repeat takes over, so that holding a direction
+   * carries on without a stop.
+   */
+  startRolling(): void {
+    this.pace = HOLD_MS;
+  }
+
+  private glide(shown: Shown[], target: Pos[], dt: number, slides = false): void {
     // A restart brings back a box that had burnt up.
     for (let i = shown.length; i < target.length; i++) shown[i] = { x: target[i].x, y: target[i].y };
-    const max = dt / STEP_MS; // tiles per frame
     target.forEach((t, i) => {
       const p = shown[i];
       // A restart can jump far; snap instead of sliding through walls.
       const straight = t.x === p.x || t.y === p.y;
+      if (p.to?.x !== t.x || p.to.y !== t.y) {
+        p.to = { x: t.x, y: t.y };
+        // Ice and pistons send things several squares, which keep the ordinary speed.
+        p.pace = Math.abs(t.x - p.x) + Math.abs(t.y - p.y) > 1.01 ? STEP_MS : this.pace;
+      }
+      const max = dt / (p.pace ?? STEP_MS); // tiles per frame
       if (!(slides && straight) && Math.abs(t.x - p.x) + Math.abs(t.y - p.y) > 1.5) Object.assign(p, { x: t.x, y: t.y });
       p.x += Math.max(-max, Math.min(max, t.x - p.x));
       p.y += Math.max(-max, Math.min(max, t.y - p.y));

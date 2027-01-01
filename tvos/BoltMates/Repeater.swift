@@ -13,24 +13,25 @@ final class Repeater {
     static let grace: TimeInterval = 0.1
 
     private final class Held {
-        let fire: () -> Void
+        let fire: (Bool) -> Void
         var wait = Repeater.hold
         /// How long it has been let go, or nil while held.
         var released: TimeInterval?
 
-        init(_ fire: @escaping () -> Void) { self.fire = fire }
+        init(_ fire: @escaping (Bool) -> Void) { self.fire = fire }
     }
 
     private var held: [String: Held] = [:]
 
-    func press(_ id: String, fire: @escaping () -> Void) {
+    /// `fire` is told whether it is the step that the press begins with.
+    func press(_ id: String, fire: @escaping (Bool) -> Void) {
         if let key = held[id] {
             key.released = nil
             return
         }
         // Registered before firing, so that `fire` may release it again (a menu opening, say).
         held[id] = Held(fire)
-        fire()
+        fire(true)
     }
 
     func update(_ elapsed: TimeInterval) {
@@ -47,7 +48,7 @@ final class Repeater {
             guard key.wait <= 0.0005 else { continue }
             // What is left over counts towards the next step, so the pace does not drift.
             key.wait = max(0, key.wait + Self.step)
-            key.fire()
+            key.fire(false)
         }
     }
 

@@ -4,4 +4,6 @@ import SpriteKit
 class PieceNode: SKNode {
     /// Where the piece is heading, so that redrawing does not restart a move.
     var target: CGPoint?
+    /// Time per square on the way there.
+    var pace = Repeater.step
 }

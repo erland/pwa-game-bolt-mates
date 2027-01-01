@@ -351,6 +351,7 @@ function handle(input: InputAction): void {
   stopDriving(input.type === 'dir' || input.type === 'action' ? robot(input.player) : undefined);
   switch (input.type) {
     case 'dir':
+      if (input.first) renderer.startRolling();
       session.command(robot(input.player), { type: 'move', dir: input.dir });
       session.sounds.forEach((name) => play(name));
       break;

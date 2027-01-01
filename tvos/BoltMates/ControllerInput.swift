@@ -160,7 +160,9 @@ final class ControllerInput {
             source = control
             let since = releasedAt[id].map { CACurrentMediaTime() - $0 }
             gap = since.flatMap { $0 < 0.5 ? $0 : nil }
-            repeater.press(id) { [weak self] in self?.onAction(.direction(player: player, direction)) }
+            repeater.press(id) { [weak self] first in
+                self?.onAction(.direction(player: player, direction, first: first))
+            }
         } else {
             releasedAt[id] = CACurrentMediaTime()
             repeater.release(id)

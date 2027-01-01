@@ -17,7 +17,7 @@ export function bindKeyboard(emit: Emit, menuOpen: () => boolean): Repeater {
     const dir = ARROWS[e.code] ?? WASD[e.code];
     if (dir) {
       e.preventDefault();
-      if (!e.repeat) repeater.press(e.code, () => emit({ type: 'dir', player: 0, dir }));
+      if (!e.repeat) repeater.press(e.code, (first) => emit({ type: 'dir', player: 0, dir, first }));
       return;
     }
     if (['Space', 'Enter', 'KeyE', 'Tab', 'KeyQ', 'KeyR'].includes(e.code)) e.preventDefault();

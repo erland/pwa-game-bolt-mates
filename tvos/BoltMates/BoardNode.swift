@@ -7,6 +7,8 @@ final class BoardNode: SKNode {
     private let laserLayer = SKNode()
     private let comingLayer = SKNode()
     private var shownLasers = ""
+    /// Time per square for what moves next.
+    var pace = Repeater.step
     private let lightLayer = SKNode()
     private var lightNodes: [Int: SKSpriteNode] = [:]
     private var tileNodes: [Int: (key: String, node: SKNode)] = [:]
@@ -150,7 +152,9 @@ final class BoardNode: SKNode {
             node.position = target
             return 0
         }
-        return Repeater.step * Double(max(dx, dy) / side)
+        // Ice and pistons send things several squares, which keep the ordinary speed.
+        node.pace = max(dx, dy) > side * 1.01 ? Repeater.step : pace
+        return node.pace * Double(max(dx, dy) / side)
     }
 
     /// Rolls every piece towards its square at one speed, so that a step that follows another
@@ -159,8 +163,8 @@ final class BoardNode: SKNode {
     @discardableResult
     func advance(_ elapsed: TimeInterval) -> Bool {
         var moving = false
-        let limit = side * CGFloat(elapsed / Repeater.step)
         for node in robotNodes + boxNodes {
+            let limit = side * CGFloat(elapsed / node.pace)
             guard let target = node.target else { continue }
             if node is RobotNode, max(abs(target.x - node.position.x), abs(target.y - node.position.y)) > limit / 2 {
                 moving = true
