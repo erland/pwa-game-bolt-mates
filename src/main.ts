@@ -378,7 +378,7 @@ function afterInput(): void {
   if (session.solved) won();
 }
 
-bindKeyboard(handle, menuOpen);
+const keys = bindKeyboard(handle, menuOpen);
 for (const change of ['gamepadconnected', 'gamepaddisconnected']) {
   window.addEventListener(change, () => {
     refresh();
@@ -419,7 +419,7 @@ function swipe(x: number, y: number, dir: Dir): void {
   handle({ type: 'dir', player: 0, dir });
 }
 
-bindTouch(app, canvas, handle, tap, swipe);
+const touches = bindTouch(app, canvas, handle, tap, swipe);
 const pollGamepads = createGamepadPoller(handle, () => {
   if (!menuOpen()) return false;
   (document.activeElement as HTMLElement | null)?.click();
@@ -524,8 +524,11 @@ function mourn(dt: number): void {
 }
 
 function frame(now: number): void {
-  pollGamepads();
   const dt = Math.min(now - lastFrame, 100);
+  // Held directions step before drawing, so that the next roll starts in the same frame.
+  keys.update(dt);
+  touches.update(dt);
+  pollGamepads(dt);
   const warning = pulse(dt);
   convey(dt);
   renderer.draw(session, coop() ? [0, 1] : [active], now, crumble(now), warning);

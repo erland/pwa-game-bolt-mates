@@ -6,7 +6,7 @@ const ARROWS: Record<string, Dir> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLef
 const WASD: Record<string, Dir> = { KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right' };
 
 /** The keyboard is one player's: two players take two gamepads. */
-export function bindKeyboard(emit: Emit, menuOpen: () => boolean): void {
+export function bindKeyboard(emit: Emit, menuOpen: () => boolean): Repeater {
   const repeater = new Repeater();
 
   window.addEventListener('keydown', (e) => {
@@ -30,4 +30,5 @@ export function bindKeyboard(emit: Emit, menuOpen: () => boolean): void {
 
   window.addEventListener('keyup', (e) => repeater.release(e.code));
   window.addEventListener('blur', () => repeater.releaseAll());
+  return repeater;
 }

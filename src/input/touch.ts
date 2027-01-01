@@ -12,7 +12,7 @@ export function bindTouch(
   emit: Emit,
   tap: (x: number, y: number) => void,
   swipe: (x: number, y: number, dir: Dir) => void,
-): void {
+): Repeater {
   const repeater = new Repeater();
 
   root.addEventListener('pointerdown', (e) => {
@@ -66,4 +66,5 @@ export function bindTouch(
     const dir: Dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up';
     swipe(start.x - box.left, start.y - box.top, dir);
   });
+  return repeater;
 }

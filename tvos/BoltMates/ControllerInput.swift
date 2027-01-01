@@ -11,6 +11,8 @@ final class ControllerInput {
 
     private let repeater = Repeater()
     private var held: [String: Bool] = [:]
+    /// Where each player's stick points.
+    private var sticks: [Int: Direction] = [:]
     private var observers: [NSObjectProtocol] = []
 
     private(set) var hasGamepad = false
@@ -34,6 +36,12 @@ final class ControllerInput {
     func releaseAll() {
         repeater.releaseAll()
         held.removeAll()
+        sticks.removeAll()
+    }
+
+    /// Called every frame, to repeat held directions.
+    func update(_ elapsed: TimeInterval) {
+        repeater.update(elapsed)
     }
 
     private func configure() {
@@ -57,7 +65,11 @@ final class ControllerInput {
     private func bind(_ pad: GCExtendedGamepad, player: Int) {
         let update = { [weak self, weak pad] in
             guard let self, let pad else { return }
-            let stick = Self.direction(x: pad.leftThumbstick.xAxis.value, y: pad.leftThumbstick.yAxis.value)
+            let stick = Self.direction(
+                x: pad.leftThumbstick.xAxis.value, y: pad.leftThumbstick.yAxis.value,
+                held: self.sticks[player]
+            )
+            self.sticks[player] = stick
             let buttons: [(Direction, GCControllerButtonInput)] = [
                 (.up, pad.dpad.up), (.down, pad.dpad.down), (.left, pad.dpad.left), (.right, pad.dpad.right),
             ]
@@ -139,9 +151,21 @@ final class ControllerInput {
         }
     }
 
-    /// Nil near the centre. In GameController, positive y is up.
-    private static func direction(x: Float, y: Float) -> Direction? {
-        guard max(abs(x), abs(y)) >= 0.5 else { return nil }
+    /// Nil near the centre. In GameController, positive y is up. A direction once taken is kept
+    /// until the stick is clearly elsewhere, so that a trembling thumb does not start the repeat over.
+    private static func direction(x: Float, y: Float, held: Direction? = nil) -> Direction? {
+        let size = max(abs(x), abs(y))
+        guard size >= (held == nil ? 0.5 : 0.35) else { return nil }
+        if let held {
+            let along: Float
+            switch held {
+            case .left: along = -x
+            case .right: along = x
+            case .up: along = y
+            case .down: along = -y
+            }
+            if along * 1.3 >= size { return held }
+        }
         if abs(x) > abs(y) { return x > 0 ? .right : .left }
         return y > 0 ? .up : .down
     }

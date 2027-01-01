@@ -21,15 +21,30 @@ const DPAD: [number, Dir][] = [
 export const connectedGamepads = (): Gamepad[] =>
   [...(navigator.getGamepads?.() ?? [])].filter((p): p is Gamepad => p !== null);
 
+/**
+ * Where a stick points. A direction once taken is kept until the stick is clearly elsewhere, so
+ * that a trembling thumb does not start the repeat over.
+ */
+export function stickDirection(x: number, y: number, held: Dir | null): Dir | null {
+  const size = Math.max(Math.abs(x), Math.abs(y));
+  if (size < (held ? 0.35 : 0.5)) return null;
+  const along = { left: -x, right: x, up: -y, down: y };
+  if (held && along[held] * 1.3 >= size) return held;
+  return Math.abs(x) > Math.abs(y) ? (x > 0 ? 'right' : 'left') : y > 0 ? 'down' : 'up';
+}
+
 /** Call the returned function every frame. The first pad is player 1, the second player 2. */
-export function createGamepadPoller(emit: Emit, onConfirm: () => boolean): () => void {
+export function createGamepadPoller(emit: Emit, onConfirm: () => boolean): (dt: number) => void {
   const repeater = new Repeater();
   const down = new Set<string>();
+  const sticks: (Dir | null)[] = [null, null];
 
-  return () => {
+  return (dt) => {
+    repeater.update(dt);
     const pads = connectedGamepads();
     if (pads.length === 0 && down.size > 0) {
       down.clear();
+      sticks.fill(null);
       repeater.releaseAll();
     }
     pads.slice(0, 2).forEach((pad, player) => {
@@ -46,12 +61,7 @@ export function createGamepadPoller(emit: Emit, onConfirm: () => boolean): () =>
       const button = (i: number, fire: () => void) => edge(`b${i}`, !!pad.buttons[i]?.pressed, fire);
 
       const [x = 0, y = 0] = pad.axes;
-      const stick: Dir | null =
-        Math.max(Math.abs(x), Math.abs(y)) < 0.5
-          ? null
-          : Math.abs(x) > Math.abs(y)
-            ? x > 0 ? 'right' : 'left'
-            : y > 0 ? 'down' : 'up';
+      const stick = (sticks[player] = stickDirection(x, y, sticks[player]));
 
       for (const [index, dir] of DPAD) {
         const id = `${player}:${dir}`;

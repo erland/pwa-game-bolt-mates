@@ -1,3 +1,4 @@
+import { STEP_MS } from '../input/repeater';
 import { BELT_MS, type Beam, beltsRun, comingBeams, crackingRobot, DELTA, destroyed, isBelow, isDoorOpen, isExitOpen, isPressed, kindAt, laserBeams, lanternLight, magnetTarget, tileAt } from '../core/rules';
 import type { Session } from '../core/session';
 import type { Pos, Robot } from '../core/types';
@@ -452,7 +453,7 @@ export class Renderer {
   private glide(shown: Pos[], target: Pos[], dt: number, slides = false): void {
     // A restart brings back a box that had burnt up.
     for (let i = shown.length; i < target.length; i++) shown[i] = { x: target[i].x, y: target[i].y };
-    const max = dt / 125; // tiles per frame
+    const max = dt / STEP_MS; // tiles per frame
     target.forEach((t, i) => {
       const p = shown[i];
       // A restart can jump far; snap instead of sliding through walls.

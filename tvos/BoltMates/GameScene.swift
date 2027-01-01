@@ -76,6 +76,9 @@ final class GameScene: SKScene {
         let elapsed = min(currentTime - lastUpdate, 0.1)
         lastUpdate = currentTime
         guard game != nil else { return }
+        // Held directions step first, so that the next roll starts in the same frame.
+        input.update(elapsed)
+        board.advance(elapsed)
         mourn(elapsed)
         pulse(elapsed)
         convey(elapsed)
