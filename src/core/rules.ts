@@ -88,7 +88,7 @@ export function lanternLight(board: Board, state: State): Pos[] {
     for (let d = 1; ; d++) {
       const p = step(robot, robot.dir, d);
       const t = tileAt(board, p);
-      if (t.kind === 'wall' || t.kind === 'void' || t.kind === 'emitter' || t.kind === 'receiver' || t.kind === 'camera') break;
+      if (t.kind === 'wall' || t.kind === 'void' || t.kind === 'emitter' || t.kind === 'receiver' || t.kind === 'camera' || t.kind === 'radar') break;
       if (t.kind === 'door' && !isHeld(board, state, t.id) && !occupied(state, p)) break;
       lit.push(p);
       if (boxAt(state, p) >= 0) break;
@@ -115,7 +115,7 @@ export function cameraSight(board: Board, state: State): Pos[] {
   const seen: Pos[] = [];
   const hides = (p: Pos): boolean => {
     const t = tileAt(board, p);
-    if (['wall', 'void', 'emitter', 'receiver', 'camera', 'tunnel'].includes(t.kind)) return true;
+    if (['wall', 'void', 'emitter', 'receiver', 'camera', 'radar', 'tunnel'].includes(t.kind)) return true;
     if (t.kind === 'door' && !isHeld(board, state, t.id) && !occupied(state, p)) return true;
     const box = boxAt(state, p);
     return box >= 0 && !state.boxes[box].glass;
@@ -141,6 +141,51 @@ export function cameraSight(board: Board, state: State): Pos[] {
 export function alarmed(board: Board, state: State): boolean {
   const sight = cameraSight(board, state);
   return state.robots.some((r) => !isBelow(board, state, r) && sight.some((p) => same(p, r)));
+}
+
+/** How many squares a radar reaches in every direction. */
+export const RADAR_RANGE = 3;
+/** How long the radars watch each quarter. */
+export const RADAR_MS = 900;
+
+/** How long until the radars turn, or 0 on a level without any. The core has no clock: send 'sweep'. */
+export const radarTime = (board: Board): number => (board.tiles.some((t) => t.kind === 'radar') ? RADAR_MS : 0);
+
+/** The quarter around a radar that an offset lies in; each square is in exactly one. */
+const quarter = (dx: number, dy: number): number => (dx > 0 && dy <= 0 ? 0 : dx >= 0 && dy > 0 ? 1 : dx < 0 && dy >= 0 ? 2 : 3);
+
+export function radarPosts(board: Board): Pos[] {
+  return board.tiles.flatMap((t, i) => (t.kind === 'radar' ? [{ x: i % board.width, y: Math.floor(i / board.width) }] : []));
+}
+
+/** Is this square within reach of a radar, in the given quarter, or in any? */
+export function inRadar(board: Board, p: Pos, sweep?: number): boolean {
+  return radarPosts(board).some((at) => {
+    const [dx, dy] = [p.x - at.x, p.y - at.y];
+    const reach = Math.max(Math.abs(dx), Math.abs(dy));
+    return reach > 0 && reach <= RADAR_RANGE && (sweep === undefined || quarter(dx, dy) === sweep);
+  });
+}
+
+/** The floor that the radars watch in this quarter. */
+export function radarSight(board: Board, sweep: number): Pos[] {
+  return board.tiles.flatMap((t, i) => {
+    const p = { x: i % board.width, y: Math.floor(i / board.width) };
+    return t.kind !== 'wall' && t.kind !== 'void' && inRadar(board, p, sweep) ? [p] : [];
+  });
+}
+
+/**
+ * The robots that the sweep catches moving: from, to or within what it watches. A small robot is
+ * too little to show, and nobody shows down in a tunnel.
+ */
+function noticed(board: Board, before: State, after: State): number[] {
+  if (!radarTime(board)) return [];
+  return [0, 1].filter((i) => {
+    const [from, to] = [before.robots[i], after.robots[i]];
+    if (same(from, to) || to.carried || to.small || isBelow(board, after, to)) return false;
+    return inRadar(board, from, after.sweep) || inRadar(board, to, after.sweep);
+  });
 }
 
 const GROUND = new Set<Tile['kind']>([
@@ -470,7 +515,7 @@ function trace(board: Board, state: State, on: (blinking: boolean) => boolean): 
     for (;;) {
       const raw = tileAt(board, p);
       const box = boxAt(state, p);
-      if (raw.kind === 'wall' || raw.kind === 'void' || raw.kind === 'emitter' || raw.kind === 'camera' || raw.kind === 'tunnel') return;
+      if (raw.kind === 'wall' || raw.kind === 'void' || raw.kind === 'emitter' || raw.kind === 'camera' || raw.kind === 'radar' || raw.kind === 'tunnel') return;
       if (raw.kind === 'receiver') {
         beams.push({ ...p, horizontal: flat(dir) });
         return;
@@ -583,6 +628,7 @@ function burn(board: Board, state: State): State {
 /** The robots that have just been destroyed, for whoever shows it happening. */
 export function destroyed(board: Board, state: State): number[] {
   if (!state.lost) return [];
+  if (state.lost === 'radar') return state.caught ?? [];
   const beams = state.lost === 'laser' ? laserBeams(board, state) : [];
   const hit = (r: Robot): boolean => {
     if (state.lost === 'fire') return kindAt(board, state, r) === 'fire';
@@ -596,12 +642,16 @@ export function destroyed(board: Board, state: State): number[] {
 export function apply(board: Board, state: State, robot: number, command: Command): State {
   if (state.lost) return state;
   if (command.type === 'wait') return blinkTime(board, state) ? burn(board, { ...state, lit: !state.lit }) : state;
+  if (command.type === 'sweep') return radarTime(board) ? { ...state, sweep: (state.sweep + 1) % 4 } : state;
   const next =
     command.type === 'tick' ? tick(board, state)
     : command.type === 'move' ? move(board, state, robot, command.dir)
     : command.type === 'steer' ? steer(board, state, robot, command.dir)
     : use(board, state, robot);
-  return next === state || next.lost ? next : burn(board, next);
+  if (next === state || next.lost) return next;
+  const burnt = burn(board, next);
+  const caught = burnt.lost ? [] : noticed(board, state, burnt);
+  return caught.length ? { ...burnt, lost: 'radar', caught } : burnt;
 }
 
 /** The exit opens once every socket holds a power cell. Levels without sockets are always open. */

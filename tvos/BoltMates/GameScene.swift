@@ -28,6 +28,8 @@ final class GameScene: SKScene {
     private var blinked: TimeInterval = 0
     /// How long since the belts last moved.
     private var rolled: TimeInterval = 0
+    /// How long the radars have watched the same quarter.
+    private var swept: TimeInterval = 0
     /// How long a robot has been destroyed for.
     private var deadFor: TimeInterval = 0
     /// How long the level has been solved for.
@@ -107,6 +109,7 @@ final class GameScene: SKScene {
         mourn(elapsed)
         celebrate(elapsed)
         pulse(elapsed)
+        scan(elapsed)
         convey(elapsed)
         if game.cracking != crack.at {
             crack = (game.cracking, 0)
@@ -149,6 +152,22 @@ final class GameScene: SKScene {
         board.warnLasers(game.lit ? 0 : max(0, 1 - left / game.blinkWarn))
     }
 
+    /// Turns the radars, which wait in menus too.
+    private func scan(_ elapsed: TimeInterval) {
+        guard game.radarTime > 0 else { return }
+        let running = menu == nil && game.lost == nil && !game.solved
+        if running {
+            swept += elapsed
+            if swept >= game.radarTime {
+                swept -= game.radarTime
+                game = core.sweep()
+                sounds.play(game.sounds)
+                refresh()
+            }
+        }
+        board.sweep(swept / game.radarTime)
+    }
+
     /// Runs the conveyor belts, which wait in menus too.
     private func convey(_ elapsed: TimeInterval) {
         // A belt that has just started moves after a full interval.
@@ -183,7 +202,8 @@ final class GameScene: SKScene {
         }
         guard menu == nil else { return }
         deadFor += elapsed
-        if deadFor >= RobotNode.deathTime { showLostMenu(lost) }
+        let spot = lost == "radar" ? RobotNode.spotTime : 0
+        if deadFor >= RobotNode.deathTime + spot { showLostMenu(lost) }
     }
 
     /// Stops held directions from repeating, for instance when the app goes to the background.
@@ -196,6 +216,7 @@ final class GameScene: SKScene {
         game = core.load(level: level)
         blinked = 0
         rolled = 0
+        swept = 0
         UserDefaults.standard.set(game.index, forKey: "level")
         UserDefaults.standard.set(true, forKey: "started")
         active = 0
@@ -277,7 +298,8 @@ final class GameScene: SKScene {
             self.refresh()
         }
         open(MenuNode(
-            title: cause == "fire" ? "Roboten brann upp!" : cause == "laser" ? "Lasern träffade!" : "Golvet gav vika!",
+            title: cause == "fire" ? "Roboten brann upp!" : cause == "laser" ? "Lasern träffade!"
+                : cause == "radar" ? "Radarn upptäckte er!" : "Golvet gav vika!",
             items: [MenuNode.Item(title: "Börja om", choose: again)],
             footer: "", size: size, back: again
         ))

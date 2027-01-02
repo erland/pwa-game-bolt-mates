@@ -539,3 +539,45 @@ describe('cameras', () => {
     expect(() => room(['##9####', '#1c2..#', '#######'])).toThrow();
   });
 });
+
+describe('radars', () => {
+  // The radar is at (2,1). At first it watches up and to the right of itself.
+  const room = (rows: string[] = ['#######', '#.@.1.#', '#..2..#', '#######']) => new Session(level(rows));
+  const left = { type: 'move', dir: 'left' } as const;
+
+  it('catch a robot that moves in the quarter they watch', () => {
+    const s = room();
+    s.command(0, left);
+    expect(s.state.lost).toBe('radar');
+    expect(destroyed(s.board, s.state)).toEqual([0]);
+    expect(s.sounds).toContain('sedd');
+  });
+
+  it('leave be whoever moves elsewhere, turns or stands still', () => {
+    const s = room();
+    s.command(1, right);
+    s.command(0, { type: 'steer', dir: 'down' });
+    expect(s.state.lost).toBeNull();
+  });
+
+  it('go round, and ping once a turn', () => {
+    const s = room();
+    for (let i = 1; i <= 4; i++) {
+      s.command(0, { type: 'sweep' });
+      expect(s.state.sweep).toBe(i % 4);
+      expect(s.sounds.includes('radar')).toBe(i === 4);
+    }
+    s.command(0, { type: 'sweep' });
+    s.command(0, left);
+    expect(s.state.lost).toBeNull();
+    s.command(1, right);
+    expect(s.state.lost).toBe('radar');
+  });
+
+  it('do not see a small robot', () => {
+    const s = room(['#######', '#.@.1.#', '#..2..#', '#######']);
+    s.state = { ...s.state, robots: [{ ...s.state.robots[0], small: true }, s.state.robots[1]] };
+    s.command(0, left);
+    expect(s.state.lost).toBeNull();
+  });
+});

@@ -22,7 +22,7 @@ struct GameView: Decodable {
     let blinkTime: Double
     /// How long before lighting up they should warn.
     let blinkWarn: Double
-    /// "fire", "laser" or "fall" when a robot has been destroyed.
+    /// "fire", "laser", "fall" or "radar" when a robot has been destroyed.
     let lost: String?
     /// The robots that have just been destroyed.
     let destroyed: [Int]
@@ -34,6 +34,12 @@ struct GameView: Decodable {
     /// The squares that cameras watch, and whether they see a robot there.
     let sight: [GridPoint]
     let alarm: Bool
+    /// Where the radars stand, what they watch now and next, and for how long, in seconds.
+    let radars: [GridPoint]
+    let swept: [GridPoint]
+    let sweepsNext: [GridPoint]
+    let sweep: Int
+    let radarTime: Double
     /// What the latest command sounded like: names of files in Sound/.
     let sounds: [String]
 }
@@ -58,7 +64,7 @@ struct Tile: Decodable {
 
     enum Kind: String, Decodable {
         case void, wall, floor, pit, exit, socket, tube, hurdle, bench, button, door
-        case elevator, tunnel, belt, receiver, hidden, camera
+        case elevator, tunnel, belt, receiver, hidden, camera, radar
         case fire, ice, crack, vent, shrinker, teleport, emitter, sensor
     }
 }

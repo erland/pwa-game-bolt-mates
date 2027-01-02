@@ -1,3 +1,4 @@
+import { inRadar } from '../src/core/rules';
 import { describe, expect, it } from 'vitest';
 import { parseLevel } from '../src/core/level';
 import { DELTA, isPressed } from '../src/core/rules';
@@ -190,6 +191,13 @@ describe('the camera levels', () => {
   it('need the piston to get the crate past the tube', () => {
     const { board, state } = start('20');
     expect(solve(board, state, (_, __, step) => step.command.type !== 'action')).toBeNull();
+  });
+});
+
+describe('the radar levels', () => {
+  it.each(['21', '22', '23'])('%s cannot be done without going where the radar reaches', (id) => {
+    const { board, state } = parseLevel(LEVELS.find((l) => l.id === id)!);
+    expect(solve(board, state, (_, next) => next.robots.every((r) => !inRadar(board, r)))).toBeNull();
   });
 });
 

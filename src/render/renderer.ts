@@ -1,5 +1,5 @@
 import { HOLD_MS, STEP_MS } from '../input/repeater';
-import { alarmed, cameraDir, cameraSight, BELT_MS, type Beam, beltsRun, crackingRobot, DELTA, destroyed, isBelow, isDoorOpen, isExitOpen, isPressed, kindAt, laserBeams, lanternLight, magnetTarget, tileAt } from '../core/rules';
+import { alarmed, radarPosts, radarSight, radarTime, RADAR_RANGE, cameraDir, cameraSight, BELT_MS, type Beam, beltsRun, crackingRobot, DELTA, destroyed, isBelow, isDoorOpen, isExitOpen, isPressed, kindAt, laserBeams, lanternLight, magnetTarget, tileAt } from '../core/rules';
 import type { Session } from '../core/session';
 import type { Box, Pos, Robot } from '../core/types';
 import { sprite } from './sprites';
@@ -13,6 +13,8 @@ const ROBOT_SIZE = 0.82;
 
 /** How long it takes for a robot to be destroyed. */
 export const DEATH_MS = 1300;
+/** How long a radar points out whoever it has seen, before that robot is destroyed. */
+export const SPOT_MS = 700;
 
 /** How long an elevator takes, and how big a robot looks down at tunnel level. */
 const ELEVATOR_MS = 500;
@@ -71,7 +73,8 @@ export class Renderer {
 
   /** `crumbling` is how close a cracked floor is to giving way under a robot, 0 to 1. */
   /** `warning` is how close the blinking lasers are to lighting up, once that should be shown. */
-  draw(session: Session, activeRobots: number[], now: number, crumbling = 0, warning = 0): void {
+  /** `sweeping` is how far the radars have got through the quarter they watch. */
+  draw(session: Session, activeRobots: number[], now: number, crumbling = 0, warning = 0, sweeping = 0): void {
     const dt = Math.min(now - this.last, 50);
     this.last = now;
     this.frameTime = dt;
@@ -190,6 +193,8 @@ export class Renderer {
           this.image(`sensor-${tile.robot + 1}`, px, py, s);
         } else if (tile.kind === 'emitter') {
           this.turned(tile.blinking ? 'emitter-blink' : 'emitter', mid.x, mid.y, s, Math.atan2(DELTA[tile.dir].y, DELTA[tile.dir].x));
+        } else if (tile.kind === 'radar') {
+          this.image('radar', px, py, s);
         } else if (tile.kind === 'camera') {
           const dir = DELTA[cameraDir(board, state, tile.dir)];
           const aim = Math.atan2(dir.y, dir.x);
@@ -231,6 +236,8 @@ export class Renderer {
     for (const p of cameraSight(board, state)) {
       this.rect(p.x * s + 1, p.y * s + 1, s - 2, s - 2, seen ? `rgba(255, 60, 50, ${0.32 + pulse})` : `rgba(255, 226, 90, ${0.2 + pulse})`);
     }
+
+    if (radarTime(board)) this.radar(board, state.sweep, sweeping, s, now, state.lost === 'radar');
 
     const cracking = crackingRobot(board, state);
     if (cracking) this.warn(cracking.x * s, cracking.y * s, s, crumbling, now);
@@ -326,12 +333,62 @@ export class Renderer {
         const roll = driving ? 1 : 0;
         this.treads[i] = [this.treads[i][0] + (dt / 45) * (spin || roll), this.treads[i][1] + (dt / 45) * (spin ? -spin : roll)];
         // The death starts when the robot has rolled into what kills it.
-        const death = dead.includes(i) && !moving ? Math.min((now - this.diedAt) / DEATH_MS, 1) : 0;
+        const spot = state.lost === 'radar' ? SPOT_MS : 0;
+        const death = dead.includes(i) && !moving ? Math.max(0, Math.min((now - this.diedAt - spot) / DEATH_MS, 1)) : 0;
         if (death > 0) this.death(state.lost!, robot, i, s, death, now);
         else this.robot(robot, i, this.headings[i], s, activeRobots.includes(i), now, driving);
         ctx.restore();
       });
     if (party) this.cheer(state, s, party);
+    if (state.lost === 'radar') this.spotted(board, dead, s, now);
+  }
+
+  /** The watched quarter, a hint of the next one, and the arm going round. */
+  private radar(board: Session['board'], sweep: number, progress: number, s: number, now: number, alarm: boolean): void {
+    const ctx = this.ctx;
+    // Red and blinking once it has seen someone.
+    const watched = alarm ? `rgba(255, 60, 50, ${Math.floor(now / 110) % 2 ? 0.5 : 0.25})` : 'rgba(110, 255, 150, 0.3)';
+    for (const p of radarSight(board, sweep)) this.rect(p.x * s + 1, p.y * s + 1, s - 2, s - 2, watched);
+    if (!alarm && progress > 0.6 && Math.floor(now / 100) % 2 === 0) {
+      for (const p of radarSight(board, (sweep + 1) % 4)) this.rect(p.x * s + 1, p.y * s + 1, s - 2, s - 2, 'rgba(110, 255, 150, 0.14)');
+    }
+    const angle = (sweep - 1 + progress) * (Math.PI / 2);
+    for (const at of radarPosts(board)) {
+      const [x, y] = [(at.x + 0.5) * s, (at.y + 0.5) * s];
+      for (let trail = 0; trail < 6; trail++) {
+        ctx.strokeStyle = `rgba(190, 255, 200, ${0.8 * (1 - trail / 6)})`;
+        ctx.lineWidth = s * 0.07;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + Math.cos(angle - trail * 0.07) * s * RADAR_RANGE, y + Math.sin(angle - trail * 0.07) * s * RADAR_RANGE);
+        ctx.stroke();
+      }
+    }
+  }
+
+  /** A beam from the nearest radar to each robot it has seen, and a ring closing on it. */
+  private spotted(board: Session['board'], seen: number[], s: number, now: number): void {
+    const ctx = this.ctx;
+    const t = (now - this.diedAt) / SPOT_MS;
+    if (t >= 1.4) return;
+    ctx.save();
+    ctx.globalAlpha = t < 1 ? 1 : 1 - (t - 1) / 0.4;
+    ctx.strokeStyle = '#ff3c32';
+    for (const i of seen) {
+      const robot = this.shown.robots[i];
+      const far = (p: Pos) => Math.hypot(p.x - robot.x, p.y - robot.y);
+      const [post] = radarPosts(board).sort((a, b) => far(a) - far(b));
+      const [x, y] = [(robot.x + 0.5) * s, (robot.y + 0.5) * s];
+      ctx.lineWidth = s * 0.1;
+      ctx.beginPath();
+      ctx.moveTo((post.x + 0.5) * s, (post.y + 0.5) * s);
+      ctx.lineTo(x, y);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(x, y, s * (0.5 + 0.7 * Math.max(0, 1 - t * 2)), 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   /** Rings and sparks in each robot's colour, around its exit. */
@@ -732,7 +789,7 @@ export class Renderer {
   }
 
   /** The end of a robot, drawn around the origin. `t` runs from 0 to 1. */
-  private death(cause: 'fire' | 'laser' | 'fall', robot: Robot, i: number, s: number, t: number, now: number): void {
+  private death(cause: 'fire' | 'laser' | 'fall' | 'radar', robot: Robot, i: number, s: number, t: number, now: number): void {
     const ctx = this.ctx;
     const circle = (x: number, y: number, r: number, color: string) => {
       ctx.fillStyle = color;

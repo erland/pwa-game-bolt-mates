@@ -49,6 +49,8 @@ export type Tile =
   | { kind: 'hidden' }
   /** Watches the squares ahead of it. While any camera sees a robot, door C is shut. */
   | { kind: 'camera'; dir: Dir }
+  /** Sweeps the square around it, a quarter at a time, and catches whoever moves in the sweep. */
+  | { kind: 'radar' }
   | { kind: 'door'; id: string };
 
 /** Static part of a level: never changes while playing. */
@@ -94,7 +96,11 @@ export interface State {
   /** Whether the blinking lasers are on right now. */
   lit: boolean;
   /** Set when a robot has been destroyed. Only restart helps then. */
-  lost: 'fire' | 'laser' | 'fall' | null;
+  /** Which quarter the radars watch: 0 is up to the right, and on clockwise. */
+  sweep: number;
+  lost: 'fire' | 'laser' | 'fall' | 'radar' | null;
+  /** The robots that a radar caught. */
+  caught?: number[];
 }
 
 export interface LevelData {
@@ -111,8 +117,8 @@ export interface LevelData {
   rows: string[];
 }
 
-/** What happens by waiting: 'wait' is the blinking lasers switching, 'tick' the belts moving a step. */
+/** What happens by waiting: 'wait' is the blinking lasers switching, 'tick' the belts moving a step, 'sweep' the radars turning. */
 export type Command =
   /** What a press does: turns a robot that faces elsewhere, and otherwise moves it. */
   | { type: 'steer'; dir: Dir }
-  | { type: 'move'; dir: Dir } | { type: 'action' } | { type: 'wait' } | { type: 'tick' };
+  | { type: 'move'; dir: Dir } | { type: 'action' } | { type: 'wait' } | { type: 'tick' } | { type: 'sweep' };

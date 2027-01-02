@@ -73,7 +73,7 @@ Kör `npm test` och `npm run build` före commit.
 2. Lägg till den i `src/levels/index.ts`.
 3. Lägg till en lösning i `tvos/BoltMatesTests/solutions.json`, i samma ordning som banorna.
    Varje drag är robot (`0`/`1`) och `u`, `d`, `l`, `r`, `a` (Använd), `w` (vänta tills de
-   blinkande lasrarna slår om) eller `t` (rullbanden går ett steg).
+   blinkande lasrarna slår om), `t` (rullbanden går ett steg) eller `s` (radarn flyttar sig).
 4. I `tests/levels.test.ts`: lägg till ett test som visar att banan inte går att lösa utan det
    den ska lära ut. `solve()` i `solver.ts` tar ett filter som förbjuder drag.
 5. Uppdatera antalet banor i `tests/bridge.test.ts` och skärmbildsslingan i

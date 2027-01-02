@@ -7,7 +7,7 @@ export interface Step {
 }
 
 const DIRS: Dir[] = ['up', 'down', 'left', 'right'];
-const COMMANDS: Command[] = [...DIRS.map((dir): Command => ({ type: 'move', dir })), { type: 'action' }, { type: 'wait' }, { type: 'tick' }];
+const COMMANDS: Command[] = [...DIRS.map((dir): Command => ({ type: 'move', dir })), { type: 'action' }, { type: 'wait' }, { type: 'tick' }, { type: 'sweep' }];
 
 const key = (s: State): string =>
   s.robots.map((r) => `${r.x},${r.y},${r.dir},${r.module},${r.carried},${r.small}`).join(';') +
@@ -22,7 +22,9 @@ const key = (s: State): string =>
   '|' +
   s.frozen.join(',') +
   '|' +
-  s.lit;
+  s.lit +
+  '|' +
+  s.sweep;
 
 /**
  * Breadth-first search for the shortest solution. Used by the tests to prove that levels are
