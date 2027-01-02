@@ -706,7 +706,7 @@ final class BoardNode: SKNode {
         nextQuarter.isHidden = progress <= 0.4
     }
 
-    /// The watched squares turn red and blinks, and a beam goes from the nearest radar to the
+    /// The watched squares turn red and blink, and a beam goes from the nearest radar to the
     /// robot it has seen, with a ring closing on it.
     private func pointOut(_ target: GridPoint, of view: GameView, after delay: TimeInterval) {
         if alarmLayer.children.isEmpty {
@@ -745,15 +745,6 @@ final class BoardNode: SKNode {
             ]))
         }
         ring.run(.sequence([.wait(forDuration: delay), .scale(to: 1, duration: RobotNode.spotTime / 2)]))
-    }
-
-    /// Moves the arms on, `progress` of the way through the quarter, and hints at the next one.
-    func sweep(_ progress: Double) {
-        guard let view else { return }
-        // Clockwise on screen; quarter 0 runs from twelve to three o'clock.
-        let angle = (1 - CGFloat(view.sweep) - CGFloat(progress)) * .pi / 2
-        radarArms.forEach { $0.zRotation = angle }
-        nextQuarter.isHidden = !(progress > 0.6 && Int(progress * view.radarTime * 10) % 2 == 0)
     }
 
     /// The squares the cameras watch, red when they see a robot.
