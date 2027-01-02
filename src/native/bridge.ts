@@ -4,7 +4,7 @@
  *
  * Built to tvos/BoltMates/Resources/core.js with `npm run build:core`.
  */
-import { alarmed, radarPosts, radarSight, radarTime, RADAR_STEPS, cameraDir, cameraSight, beltsRun, beltTime, BLINK_WARN_MS, blinkTime, CRACK_MS, crackingRobot, destroyed, isBelow, isDoorOpen, isExitOpen, isPressed, kindAt, laserBeams, lanternLight, magnetTarget, tileAt } from '../core/rules';
+import { alarmed, radarPosts, radarTime, cameraDir, cameraSight, beltsRun, beltTime, BLINK_WARN_MS, blinkTime, CRACK_MS, crackingRobot, destroyed, isBelow, isDoorOpen, isExitOpen, isPressed, kindAt, laserBeams, lanternLight, magnetTarget, tileAt } from '../core/rules';
 import { Session } from '../core/session';
 import { howToPlay, Tutor, type Device } from '../core/tutorial';
 import type { Dir } from '../core/types';
@@ -54,8 +54,6 @@ function view(): string {
     sight: cameraSight(board, state),
     alarm: alarmed(board, state),
     radars: radarPosts(board),
-    swept: radarSight(board, state.sweep),
-    sweepsNext: radarSight(board, (state.sweep + 3) % RADAR_STEPS),
     sweep: state.sweep,
     radarTime: radarTime(board) / 1000,
     beltTime: beltTime(board, state) / 1000,

@@ -1,5 +1,5 @@
 import { HOLD_MS, STEP_MS } from '../input/repeater';
-import { alarmed, radarPosts, radarSight, radarTime, RADAR_BEAM, RADAR_RANGE, RADAR_STEPS, RADAR_TURN, cameraDir, cameraSight, BELT_MS, type Beam, beltsRun, crackingRobot, DELTA, destroyed, isBelow, isDoorOpen, isExitOpen, isPressed, kindAt, laserBeams, lanternLight, magnetTarget, tileAt } from '../core/rules';
+import { alarmed, radarPosts, radarTime, RADAR_BEAM, RADAR_RANGE, RADAR_TURN, cameraDir, cameraSight, BELT_MS, type Beam, beltsRun, crackingRobot, DELTA, destroyed, isBelow, isDoorOpen, isExitOpen, isPressed, kindAt, laserBeams, lanternLight, magnetTarget, tileAt } from '../core/rules';
 import type { Session } from '../core/session';
 import type { Box, Pos, Robot } from '../core/types';
 import { sprite } from './sprites';
@@ -343,38 +343,36 @@ export class Renderer {
     if (state.lost === 'radar') this.spotted(board, dead, s, now);
   }
 
-  /** The squares under the beams, a hint of which come next, and the beams themselves. */
+  /** The radar beams, cut off where the radars' reach ends. What they cover is what is watched. */
   private radar(board: Session['board'], sweep: number, progress: number, s: number, now: number, alarm: boolean): void {
     const ctx = this.ctx;
-    const under = radarSight(board, sweep);
-    // Red and blinking once it has seen someone.
-    const watched = alarm ? `rgba(255, 60, 50, ${Math.floor(now / 110) % 2 ? 0.5 : 0.25})` : 'rgba(110, 255, 150, 0.32)';
-    for (const p of under) this.rect(p.x * s + 1, p.y * s + 1, s - 2, s - 2, watched);
-    if (!alarm) {
-      // A faint hint of where the beam will be a third of a second from now.
-      for (const p of radarSight(board, (sweep + 3) % RADAR_STEPS)) {
-        if (!under.some((q) => q.x === p.x && q.y === p.y)) this.rect(p.x * s + 1, p.y * s + 1, s - 2, s - 2, 'rgba(110, 255, 150, 0.12)');
-      }
-    }
-    // It glides on between the turns, never more than half a turn from the lit squares. Canvas angles
-    // start to the right, not straight up.
+    // It glides on between the turns, never more than half a turn from what the rules go by. Canvas
+    // angles start to the right, not straight up.
     const middle = sweep * RADAR_TURN + RADAR_BEAM / 2 + (alarm ? 0 : (progress - 0.5) * RADAR_TURN) - 90;
     const [from, to] = [((middle - RADAR_BEAM / 2) * Math.PI) / 180, ((middle + RADAR_BEAM / 2) * Math.PI) / 180];
-    const reach = s * (RADAR_RANGE + 0.5);
+    // Red and blinking once it has seen someone.
+    const strength = alarm && Math.floor(now / 110) % 2 ? 0.55 : 0.34;
     for (const at of radarPosts(board)) {
       const [x, y] = [(at.x + 0.5) * s, (at.y + 0.5) * s];
-      ctx.fillStyle = alarm ? 'rgba(255, 90, 80, 0.2)' : 'rgba(190, 255, 200, 0.18)';
+      const half = (RADAR_RANGE + 0.5) * s;
+      ctx.save();
+      ctx.beginPath();
+      const [left, top] = [Math.max(x - half, s), Math.max(y - half, s)];
+      ctx.rect(left, top, Math.min(x + half, (board.width - 1) * s) - left, Math.min(y + half, (board.height - 1) * s) - top);
+      ctx.clip();
+      ctx.fillStyle = alarm ? `rgba(255, 60, 50, ${strength})` : `rgba(140, 255, 170, ${strength})`;
       ctx.beginPath();
       ctx.moveTo(x, y);
-      ctx.arc(x, y, reach, from, to);
+      ctx.arc(x, y, half * 1.5, from, to);
       ctx.fill();
       // The leading edge.
       ctx.strokeStyle = alarm ? 'rgba(255, 120, 110, 0.9)' : 'rgba(210, 255, 220, 0.9)';
       ctx.lineWidth = s * 0.07;
       ctx.beginPath();
       ctx.moveTo(x, y);
-      ctx.lineTo(x + Math.cos(to) * reach, y + Math.sin(to) * reach);
+      ctx.lineTo(x + Math.cos(to) * half * 1.5, y + Math.sin(to) * half * 1.5);
       ctx.stroke();
+      ctx.restore();
     }
   }
 
