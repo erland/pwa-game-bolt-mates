@@ -771,22 +771,49 @@ final class BoardNode: SKNode {
         ring.run(.sequence([.wait(forDuration: delay), .scale(to: 1, duration: RobotNode.spotTime / 2)]))
     }
 
-    /// The squares the cameras watch, red when they see a robot.
+    /// What the cameras see, red when that is a robot: a cone from each lens, cut short in each lane
+    /// where something is in the way.
     private func drawSight(_ view: GameView) {
-        let next = "\(view.index) \(side) \(view.alarm) \(view.sight.map { "\($0.x),\($0.y)" })"
+        let next = "\(view.index) \(side) \(view.alarm) \(view.cones.map { "\($0.x),\($0.y),\($0.dir),\($0.lanes)" })"
         guard next != shownSight else { return }
         shownSight = next
         sightLayer.removeAllChildren()
         let color = view.alarm ? Palette.alarm : Palette.watched
         let period = view.alarm ? 0.18 : 0.8
-        for point in view.sight {
-            let node = SKSpriteNode(color: color, size: CGSize(width: side - 2, height: side - 2))
-            node.position = self.point(point)
-            node.alpha = view.alarm ? 0.34 : 0.2
-            node.run(.repeatForever(.sequence([
+        // The outline, in squares ahead of the camera and to its right.
+        let outline: [(CGFloat, CGFloat)] = [(0.4, 0.25), (1.6, 1.5), (4.5, 1.5), (4.5, -1.5), (1.6, -1.5), (0.4, -0.25)]
+        for cone in view.cones {
+            let lens = point(GridPoint(x: cone.x, y: cone.y))
+            let ahead = cone.dir.delta
+            // Rows count downwards in the level and upwards on screen.
+            func at(_ d: CGFloat, _ right: CGFloat) -> CGPoint {
+                CGPoint(
+                    x: lens.x + (CGFloat(ahead.x) * d - CGFloat(ahead.y) * right) * side,
+                    y: lens.y - (CGFloat(ahead.y) * d + CGFloat(ahead.x) * right) * side
+                )
+            }
+            let mask = SKNode()
+            for (i, clear) in cone.lanes.enumerated() where clear > 0 {
+                let a = at(0.5, CGFloat(i) - 1.5), b = at(CGFloat(clear) + 0.5, CGFloat(i) - 0.5)
+                let lane = SKSpriteNode(color: .white, size: CGSize(width: abs(a.x - b.x), height: abs(a.y - b.y)))
+                lane.position = CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2)
+                mask.addChild(lane)
+            }
+            guard !mask.children.isEmpty else { continue }
+            let path = CGMutablePath()
+            path.addLines(between: outline.map { at($0.0, $0.1) })
+            path.closeSubpath()
+            let shape = SKShapeNode(path: path)
+            shape.fillColor = color
+            shape.strokeColor = .clear
+            shape.alpha = view.alarm ? 0.4 : 0.24
+            shape.run(.repeatForever(.sequence([
                 .fadeAlpha(by: 0.08, duration: period), .fadeAlpha(by: -0.08, duration: period),
             ])))
-            sightLayer.addChild(node)
+            let crop = SKCropNode()
+            crop.maskNode = mask
+            crop.addChild(shape)
+            sightLayer.addChild(crop)
         }
     }
 

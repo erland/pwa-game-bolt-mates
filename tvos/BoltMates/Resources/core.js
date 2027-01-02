@@ -107,11 +107,10 @@ var BoltMates = (function(exports) {
 		return board.cameraButton && isHeld(board, state, board.cameraButton) ? CLOCKWISE[dir] : dir;
 	}
 	/**
-	* The squares the cameras watch: a strip three wide, but only one next to the lens. Walls, closed
-	* doors and solid crates hide what is behind them, and a crate against the lens blinds the camera.
+	* How far each camera can see. Walls, closed doors and solid crates hide what is behind them, and
+	* a crate against the lens blinds the camera.
 	*/
-	function cameraSight(board, state) {
-		const seen = [];
+	function cameraViews(board, state) {
 		const hides = (p) => {
 			const t = tileAt(board, p);
 			if ([
@@ -127,26 +126,41 @@ var BoltMates = (function(exports) {
 			const box = boxAt(state, p);
 			return box >= 0 && !state.boxes[box].glass;
 		};
-		board.tiles.forEach((tile, i) => {
-			if (tile.kind !== "camera") return;
+		return board.tiles.flatMap((tile, i) => {
+			if (tile.kind !== "camera") return [];
 			const at = {
 				x: i % board.width,
 				y: Math.floor(i / board.width)
 			};
 			const dir = cameraDir(board, state, tile.dir);
-			if (hides(step(at, dir))) return;
-			const side = CLOCKWISE[dir];
-			for (const offset of [
-				0,
+			const blind = hides(step(at, dir));
+			const lanes = [
 				-1,
+				0,
 				1
-			]) for (let d = 1; d <= 4; d++) {
-				const p = step(step(at, dir, d), side, offset);
-				if (hides(p)) break;
-				if (offset === 0 || d > 1) seen.push(p);
-			}
+			].map((offset) => {
+				let clear = 0;
+				while (!blind && clear < 4 && !hides(step(step(at, dir, clear + 1), CLOCKWISE[dir], offset))) clear++;
+				return clear;
+			});
+			return [{
+				...at,
+				dir,
+				lanes
+			}];
 		});
-		return seen;
+	}
+	/** The squares the cameras watch: a strip three wide, but only one next to the lens. */
+	function cameraSight(board, state) {
+		return cameraViews(board, state).flatMap((view) => [
+			0,
+			-1,
+			1
+		].flatMap((offset) => {
+			const from = offset === 0 ? 1 : 2;
+			const count = Math.max(0, view.lanes[offset + 1] - from + 1);
+			return Array.from({ length: count }, (_, i) => step(step(view, view.dir, from + i), CLOCKWISE[view.dir], offset));
+		}));
 	}
 	/** Does any camera see a robot? Nobody is seen down in a tunnel. */
 	function alarmed(board, state) {
@@ -1051,7 +1065,6 @@ var BoltMates = (function(exports) {
 		if (!isExitOpen(board, before) && isExitOpen(board, after)) heard.add("utgang");
 		if (!laserBeams(board, before).length && laserBeams(board, after).length) heard.add("laser");
 		if (!alarmed(board, before) && alarmed(board, after)) heard.add("larm");
-		if (command?.type === "sweep" && after.sweep < before.sweep) heard.add("radar");
 		if (radarEchoes(board, before, after).length) heard.add("eko");
 		if (after.lost === "radar") heard.add("sedd");
 		if (after.lost) heard.add(DEATHS[after.lost]);
@@ -1679,7 +1692,7 @@ var BoltMates = (function(exports) {
 			boxes: state.boxes,
 			beams: laserBeams(board, state).filter((b) => tileAt(board, b).kind !== "receiver"),
 			light: lanternLight(board, state),
-			sight: cameraSight(board, state),
+			cones: cameraViews(board, state),
 			alarm: alarmed(board, state),
 			radars: radarPosts(board),
 			sweep: state.sweep,

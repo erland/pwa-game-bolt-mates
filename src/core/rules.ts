@@ -107,12 +107,17 @@ export function cameraDir(board: Board, state: State, dir: Dir): Dir {
 /** How many squares ahead a camera sees. */
 export const CAMERA_RANGE = 4;
 
+/** A camera and how many squares ahead each of its three lanes is clear: left, middle, right. */
+export interface CameraView extends Pos {
+  dir: Dir;
+  lanes: [number, number, number];
+}
+
 /**
- * The squares the cameras watch: a strip three wide, but only one next to the lens. Walls, closed
- * doors and solid crates hide what is behind them, and a crate against the lens blinds the camera.
+ * How far each camera can see. Walls, closed doors and solid crates hide what is behind them, and
+ * a crate against the lens blinds the camera.
  */
-export function cameraSight(board: Board, state: State): Pos[] {
-  const seen: Pos[] = [];
+export function cameraViews(board: Board, state: State): CameraView[] {
   const hides = (p: Pos): boolean => {
     const t = tileAt(board, p);
     if (['wall', 'void', 'emitter', 'receiver', 'camera', 'radar', 'tunnel'].includes(t.kind)) return true;
@@ -120,21 +125,29 @@ export function cameraSight(board: Board, state: State): Pos[] {
     const box = boxAt(state, p);
     return box >= 0 && !state.boxes[box].glass;
   };
-  board.tiles.forEach((tile, i) => {
-    if (tile.kind !== 'camera') return;
+  return board.tiles.flatMap((tile, i) => {
+    if (tile.kind !== 'camera') return [];
     const at = { x: i % board.width, y: Math.floor(i / board.width) };
     const dir = cameraDir(board, state, tile.dir);
-    if (hides(step(at, dir))) return;
-    const side = CLOCKWISE[dir];
-    for (const offset of [0, -1, 1]) {
-      for (let d = 1; d <= CAMERA_RANGE; d++) {
-        const p = step(step(at, dir, d), side, offset);
-        if (hides(p)) break;
-        if (offset === 0 || d > 1) seen.push(p);
-      }
-    }
+    const blind = hides(step(at, dir));
+    const lanes = [-1, 0, 1].map((offset) => {
+      let clear = 0;
+      while (!blind && clear < CAMERA_RANGE && !hides(step(step(at, dir, clear + 1), CLOCKWISE[dir], offset))) clear++;
+      return clear;
+    }) as CameraView['lanes'];
+    return [{ ...at, dir, lanes }];
   });
-  return seen;
+}
+
+/** The squares the cameras watch: a strip three wide, but only one next to the lens. */
+export function cameraSight(board: Board, state: State): Pos[] {
+  return cameraViews(board, state).flatMap((view) =>
+    [0, -1, 1].flatMap((offset) => {
+      const from = offset === 0 ? 1 : 2;
+      const count = Math.max(0, view.lanes[offset + 1] - from + 1);
+      return Array.from({ length: count }, (_, i) => step(step(view, view.dir, from + i), CLOCKWISE[view.dir], offset));
+    }),
+  );
 }
 
 /** Does any camera see a robot? Nobody is seen down in a tunnel. */
