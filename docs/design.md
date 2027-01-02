@@ -187,9 +187,10 @@ Webben och tvOS har samma flöde:
   glaslådor, och en låda mot linsen gör kameran blind. Ingen syns nere i en tunnel. Med `turns` i
   banfilen vrids alla kameror ett kvarts varv medsols medan den knappen hålls ned. På banor med
   kamera används bokstaven C inte till något annat.
-- **Radar** (`@`): en stolpe som vaktar rutorna högst tre steg bort, en fjärdedel i taget. Sektorn går
-  medsols och flyttar sig var 0,9 sekund; strax innan blinkar nästa fram. En robot som rör sig från,
-  till eller inom den lysande sektorn upptäcks: sektorn blir röd, en stråle pekar ut roboten, och banan
+- **Radar** (`@`): en stolpe som vaktar rutorna högst tre steg bort med en 60° bred stråle. Strålen går
+  medsols, 30° var 0,3 sekund (ett varv på 3,6 sekunder), och en ruta vaktas när dess mitt ligger under
+  den; de rutor som står på tur skymtar. En robot som rör sig från, till eller mellan vaktade rutor
+  upptäcks: rutorna blir röda, en stråle pekar ut roboten, och banan
   börjas om. Att vända sig är ingen rörelse.
   En liten robot syns inte, och ingen syns nere i en tunnel. Radarn ser över lådor och väggar.
   Tiden står still i menyer.

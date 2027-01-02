@@ -49,7 +49,7 @@ export type Tile =
   | { kind: 'hidden' }
   /** Watches the squares ahead of it. While any camera sees a robot, door C is shut. */
   | { kind: 'camera'; dir: Dir }
-  /** Sweeps the square around it, a quarter at a time, and catches whoever moves in the sweep. */
+  /** Turns a beam over the squares around it, and catches whoever moves under it. */
   | { kind: 'radar' }
   | { kind: 'door'; id: string };
 
@@ -96,7 +96,7 @@ export interface State {
   /** Whether the blinking lasers are on right now. */
   lit: boolean;
   /** Set when a robot has been destroyed. Only restart helps then. */
-  /** Which quarter the radars watch: 0 is up to the right, and on clockwise. */
+  /** How many turns the radar beams have taken from straight up, going clockwise. */
   sweep: number;
   lost: 'fire' | 'laser' | 'fall' | 'radar' | null;
   /** The robots that a radar caught. */

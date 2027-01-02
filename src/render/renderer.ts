@@ -1,5 +1,5 @@
 import { HOLD_MS, STEP_MS } from '../input/repeater';
-import { alarmed, radarPosts, radarSight, radarTime, RADAR_RANGE, cameraDir, cameraSight, BELT_MS, type Beam, beltsRun, crackingRobot, DELTA, destroyed, isBelow, isDoorOpen, isExitOpen, isPressed, kindAt, laserBeams, lanternLight, magnetTarget, tileAt } from '../core/rules';
+import { alarmed, radarPosts, radarSight, radarTime, RADAR_BEAM, RADAR_RANGE, RADAR_STEPS, RADAR_TURN, cameraDir, cameraSight, BELT_MS, type Beam, beltsRun, crackingRobot, DELTA, destroyed, isBelow, isDoorOpen, isExitOpen, isPressed, kindAt, laserBeams, lanternLight, magnetTarget, tileAt } from '../core/rules';
 import type { Session } from '../core/session';
 import type { Box, Pos, Robot } from '../core/types';
 import { sprite } from './sprites';
@@ -73,7 +73,7 @@ export class Renderer {
 
   /** `crumbling` is how close a cracked floor is to giving way under a robot, 0 to 1. */
   /** `warning` is how close the blinking lasers are to lighting up, once that should be shown. */
-  /** `sweeping` is how far the radars have got through the quarter they watch. */
+  /** `sweeping` is how far the radars have got towards their next turn. */
   draw(session: Session, activeRobots: number[], now: number, crumbling = 0, warning = 0, sweeping = 0): void {
     const dt = Math.min(now - this.last, 50);
     this.last = now;
@@ -343,26 +343,36 @@ export class Renderer {
     if (state.lost === 'radar') this.spotted(board, dead, s, now);
   }
 
-  /** The watched quarter, a hint of the next one, and the arm going round. */
+  /** The squares under the beams, a hint of which come next, and the beams themselves. */
   private radar(board: Session['board'], sweep: number, progress: number, s: number, now: number, alarm: boolean): void {
     const ctx = this.ctx;
+    const under = radarSight(board, sweep);
     // Red and blinking once it has seen someone.
-    const watched = alarm ? `rgba(255, 60, 50, ${Math.floor(now / 110) % 2 ? 0.5 : 0.25})` : 'rgba(110, 255, 150, 0.3)';
-    for (const p of radarSight(board, sweep)) this.rect(p.x * s + 1, p.y * s + 1, s - 2, s - 2, watched);
-    if (!alarm && progress > 0.6 && Math.floor(now / 100) % 2 === 0) {
-      for (const p of radarSight(board, (sweep + 1) % 4)) this.rect(p.x * s + 1, p.y * s + 1, s - 2, s - 2, 'rgba(110, 255, 150, 0.14)');
+    const watched = alarm ? `rgba(255, 60, 50, ${Math.floor(now / 110) % 2 ? 0.5 : 0.25})` : 'rgba(110, 255, 150, 0.32)';
+    for (const p of under) this.rect(p.x * s + 1, p.y * s + 1, s - 2, s - 2, watched);
+    if (!alarm && progress > 0.4) {
+      for (const p of radarSight(board, (sweep + 1) % RADAR_STEPS)) {
+        if (!under.some((q) => q.x === p.x && q.y === p.y)) this.rect(p.x * s + 1, p.y * s + 1, s - 2, s - 2, 'rgba(110, 255, 150, 0.12)');
+      }
     }
-    const angle = (sweep - 1 + progress) * (Math.PI / 2);
+    // It glides between the turns; canvas angles start to the right, not straight up.
+    const middle = sweep * RADAR_TURN + RADAR_BEAM / 2 + (alarm ? 0 : (progress - 0.5) * RADAR_TURN) - 90;
+    const [from, to] = [((middle - RADAR_BEAM / 2) * Math.PI) / 180, ((middle + RADAR_BEAM / 2) * Math.PI) / 180];
+    const reach = s * (RADAR_RANGE + 0.5);
     for (const at of radarPosts(board)) {
       const [x, y] = [(at.x + 0.5) * s, (at.y + 0.5) * s];
-      for (let trail = 0; trail < 6; trail++) {
-        ctx.strokeStyle = `rgba(190, 255, 200, ${0.8 * (1 - trail / 6)})`;
-        ctx.lineWidth = s * 0.07;
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.lineTo(x + Math.cos(angle - trail * 0.07) * s * RADAR_RANGE, y + Math.sin(angle - trail * 0.07) * s * RADAR_RANGE);
-        ctx.stroke();
-      }
+      ctx.fillStyle = alarm ? 'rgba(255, 90, 80, 0.2)' : 'rgba(190, 255, 200, 0.18)';
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.arc(x, y, reach, from, to);
+      ctx.fill();
+      // The leading edge.
+      ctx.strokeStyle = alarm ? 'rgba(255, 120, 110, 0.9)' : 'rgba(210, 255, 220, 0.9)';
+      ctx.lineWidth = s * 0.07;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + Math.cos(to) * reach, y + Math.sin(to) * reach);
+      ctx.stroke();
     }
   }
 

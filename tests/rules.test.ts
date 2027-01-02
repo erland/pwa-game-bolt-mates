@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BLINK_OFF_MS, BLINK_ON_MS, blinkTime, crackingRobot, destroyed, isBelow, isExitOpen, isPressed, kindAt, laserBeams, cameraSight, isDoorOpen } from '../src/core/rules';
+import { BLINK_OFF_MS, BLINK_ON_MS, blinkTime, crackingRobot, destroyed, isBelow, isExitOpen, isPressed, kindAt, laserBeams, cameraSight, isDoorOpen, radarSight } from '../src/core/rules';
 import { Session } from '../src/core/session';
 import type { LevelData, Module } from '../src/core/types';
 
@@ -541,12 +541,22 @@ describe('cameras', () => {
 });
 
 describe('radars', () => {
-  // The radar is at (2,1). At first it watches up and to the right of itself.
+  // The radar is at (2,1): robot 1 is due east of it (90 degrees) and robot 2 south-east of it.
   const room = (rows: string[] = ['#######', '#.@.1.#', '#..2..#', '#######']) => new Session(level(rows));
   const left = { type: 'move', dir: 'left' } as const;
+  const turn = (s: Session, times: number) => {
+    for (let i = 0; i < times; i++) s.command(0, { type: 'sweep' });
+  };
 
-  it('catch a robot that moves in the quarter they watch', () => {
+  it('watch the squares under a beam 60 degrees wide', () => {
     const s = room();
+    const east = (sweep: number) => radarSight(s.board, sweep).some((p) => p.x === 4 && p.y === 1);
+    expect([...Array(12).keys()].filter(east)).toEqual([2, 3]);
+  });
+
+  it('catch a robot that moves under the beam', () => {
+    const s = room();
+    turn(s, 2);
     s.command(0, left);
     expect(s.state.lost).toBe('radar');
     expect(destroyed(s.board, s.state)).toEqual([0]);
@@ -557,26 +567,24 @@ describe('radars', () => {
     const s = room();
     s.command(1, right);
     s.command(0, { type: 'steer', dir: 'down' });
+    turn(s, 2);
+    s.command(0, { type: 'steer', dir: 'left' });
     expect(s.state.lost).toBeNull();
   });
 
   it('go round, and ping once a turn', () => {
     const s = room();
-    for (let i = 1; i <= 4; i++) {
+    for (let i = 1; i <= 12; i++) {
       s.command(0, { type: 'sweep' });
-      expect(s.state.sweep).toBe(i % 4);
-      expect(s.sounds.includes('radar')).toBe(i === 4);
+      expect(s.state.sweep).toBe(i % 12);
+      expect(s.sounds.includes('radar')).toBe(i === 12);
     }
-    s.command(0, { type: 'sweep' });
-    s.command(0, left);
-    expect(s.state.lost).toBeNull();
-    s.command(1, right);
-    expect(s.state.lost).toBe('radar');
   });
 
   it('do not see a small robot', () => {
     const s = room(['#######', '#.@.1.#', '#..2..#', '#######']);
     s.state = { ...s.state, robots: [{ ...s.state.robots[0], small: true }, s.state.robots[1]] };
+    turn(s, 2);
     s.command(0, left);
     expect(s.state.lost).toBeNull();
   });

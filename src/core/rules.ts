@@ -145,29 +145,38 @@ export function alarmed(board: Board, state: State): boolean {
 
 /** How many squares a radar reaches in every direction. */
 export const RADAR_RANGE = 3;
-/** How long the radars watch each quarter. */
-export const RADAR_MS = 900;
+/** The beam is this wide, and turns this much at a time, in degrees clockwise. */
+export const RADAR_BEAM = 60;
+export const RADAR_TURN = 30;
+export const RADAR_STEPS = 360 / RADAR_TURN;
+/** How long the beam stays before it turns on: 3.6 s for a full circle. */
+export const RADAR_MS = 300;
 
 /** How long until the radars turn, or 0 on a level without any. The core has no clock: send 'sweep'. */
 export const radarTime = (board: Board): number => (board.tiles.some((t) => t.kind === 'radar') ? RADAR_MS : 0);
 
-/** The quarter around a radar that an offset lies in; each square is in exactly one. */
-const quarter = (dx: number, dy: number): number => (dx > 0 && dy <= 0 ? 0 : dx >= 0 && dy > 0 ? 1 : dx < 0 && dy >= 0 ? 2 : 3);
+/** Which way an offset lies from a radar, in degrees clockwise from straight up. */
+const bearing = (dx: number, dy: number): number => ((Math.atan2(dx, -dy) * 180) / Math.PI + 360) % 360;
 
 export function radarPosts(board: Board): Pos[] {
   return board.tiles.flatMap((t, i) => (t.kind === 'radar' ? [{ x: i % board.width, y: Math.floor(i / board.width) }] : []));
 }
 
-/** Is this square within reach of a radar, in the given quarter, or in any? */
+/**
+ * Is this square within reach of a radar, and under the beam as it is after `sweep` turns (or
+ * wherever the beam is, when not given)? A square counts by where its middle lies.
+ */
 export function inRadar(board: Board, p: Pos, sweep?: number): boolean {
   return radarPosts(board).some((at) => {
     const [dx, dy] = [p.x - at.x, p.y - at.y];
     const reach = Math.max(Math.abs(dx), Math.abs(dy));
-    return reach > 0 && reach <= RADAR_RANGE && (sweep === undefined || quarter(dx, dy) === sweep);
+    if (reach === 0 || reach > RADAR_RANGE) return false;
+    // A hair of slack, so that a middle right on the edge of the beam does not depend on rounding.
+    return sweep === undefined || (bearing(dx, dy) - sweep * RADAR_TURN + 360 + 1e-6) % 360 < RADAR_BEAM;
   });
 }
 
-/** The floor that the radars watch in this quarter. */
+/** The floor under the radar beams. */
 export function radarSight(board: Board, sweep: number): Pos[] {
   return board.tiles.flatMap((t, i) => {
     const p = { x: i % board.width, y: Math.floor(i / board.width) };
@@ -642,7 +651,7 @@ export function destroyed(board: Board, state: State): number[] {
 export function apply(board: Board, state: State, robot: number, command: Command): State {
   if (state.lost) return state;
   if (command.type === 'wait') return blinkTime(board, state) ? burn(board, { ...state, lit: !state.lit }) : state;
-  if (command.type === 'sweep') return radarTime(board) ? { ...state, sweep: (state.sweep + 1) % 4 } : state;
+  if (command.type === 'sweep') return radarTime(board) ? { ...state, sweep: (state.sweep + 1) % RADAR_STEPS } : state;
   const next =
     command.type === 'tick' ? tick(board, state)
     : command.type === 'move' ? move(board, state, robot, command.dir)

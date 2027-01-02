@@ -16,7 +16,7 @@ final class BoardNode: SKNode {
     /// What the cameras see.
     private let sightLayer = SKNode()
     private var shownSight = ""
-    /// What the radars watch, and their arms going round.
+    /// What the radars watch, and their beams going round.
     private let radarLayer = SKNode()
     private let nextQuarter = SKNode()
     private var radarArms: [SKNode] = []
@@ -668,27 +668,45 @@ final class BoardNode: SKNode {
                 parent.addChild(node)
             }
         }
-        squares(view.swept, alpha: 0.3, in: radarLayer)
-        squares(view.sweepsNext, alpha: 0.14, in: nextQuarter)
+        squares(view.swept, alpha: 0.32, in: radarLayer)
+        squares(view.sweepsNext.filter { !view.swept.contains($0) }, alpha: 0.12, in: nextQuarter)
         nextQuarter.isHidden = true
         radarLayer.addChild(nextQuarter)
+        // A 60 degree wedge, drawn pointing straight right, with a brighter leading edge below it.
+        let reach = side * 3.5
+        let half = CGFloat.pi / 6
         radarArms = view.radars.map { post in
-            let arm = SKNode()
-            arm.position = self.point(post)
-            let reach = side * 3
-            for trail in 0..<6 {
-                let line = SKSpriteNode(color: Palette.radarArm, size: CGSize(width: reach, height: side * 0.07))
-                line.anchorPoint = CGPoint(x: 0, y: 0.5)
-                line.zRotation = CGFloat(trail) * 0.07
-                line.alpha = 0.8 * (1 - CGFloat(trail) / 6)
-                arm.addChild(line)
-            }
-            radarLayer.addChild(arm)
-            return arm
+            let beam = SKNode()
+            beam.position = self.point(post)
+            let path = CGMutablePath()
+            path.move(to: .zero)
+            path.addArc(center: .zero, radius: reach, startAngle: -half, endAngle: half, clockwise: false)
+            path.closeSubpath()
+            let wedge = SKShapeNode(path: path)
+            wedge.fillColor = Palette.radarArm.withAlphaComponent(0.18)
+            wedge.strokeColor = .clear
+            let edge = SKSpriteNode(color: Palette.radarArm, size: CGSize(width: reach, height: side * 0.07))
+            edge.anchorPoint = CGPoint(x: 0, y: 0.5)
+            edge.zRotation = -half
+            edge.alpha = 0.9
+            beam.addChild(wedge)
+            beam.addChild(edge)
+            radarLayer.addChild(beam)
+            return beam
         }
     }
 
-    /// The watched quarter turns red and blinks, and a beam goes from the nearest radar to the
+    /// Turns the beams, `progress` of the way to the next turn, and hints at what comes next.
+    func sweep(_ progress: Double) {
+        guard let view else { return }
+        // Degrees clockwise from straight up, which SpriteKit counts the other way from the right.
+        let middle = CGFloat(view.sweep) * 30 + 30 + (CGFloat(progress) - 0.5) * 30
+        let angle = (90 - middle) * .pi / 180
+        radarArms.forEach { $0.zRotation = angle }
+        nextQuarter.isHidden = progress <= 0.4
+    }
+
+    /// The watched squares turn red and blinks, and a beam goes from the nearest radar to the
     /// robot it has seen, with a ring closing on it.
     private func pointOut(_ target: GridPoint, of view: GameView, after delay: TimeInterval) {
         if alarmLayer.children.isEmpty {
