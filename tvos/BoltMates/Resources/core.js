@@ -175,16 +175,6 @@ var BoltMates = (function(exports) {
 			return sweep === void 0 || (bearing(dx, dy) - sweep * 10 + 360 + 1e-6) % 360 < 60;
 		});
 	}
-	/** The floor under the radar beams. */
-	function radarSight(board, sweep) {
-		return board.tiles.flatMap((t, i) => {
-			const p = {
-				x: i % board.width,
-				y: Math.floor(i / board.width)
-			};
-			return t.kind !== "wall" && t.kind !== "void" && inRadar(board, p, sweep) ? [p] : [];
-		});
-	}
 	/**
 	* The robots that the sweep catches moving: from, to or within what it watches. A small robot is
 	* too little to show, and nobody shows down in a tunnel.
@@ -1666,8 +1656,6 @@ var BoltMates = (function(exports) {
 			sight: cameraSight(board, state),
 			alarm: alarmed(board, state),
 			radars: radarPosts(board),
-			swept: radarSight(board, state.sweep),
-			sweepsNext: radarSight(board, (state.sweep + 3) % 36),
 			sweep: state.sweep,
 			radarTime: radarTime(board) / 1e3,
 			beltTime: beltTime(board, state) / 1e3,

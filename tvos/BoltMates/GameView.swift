@@ -34,10 +34,9 @@ struct GameView: Decodable {
     /// The squares that cameras watch, and whether they see a robot there.
     let sight: [GridPoint]
     let alarm: Bool
-    /// Where the radars stand, what they watch now and next, and for how long, in seconds.
+    /// Where the radars stand, how far their beams have turned, and how long until the next turn, in
+    /// seconds.
     let radars: [GridPoint]
-    let swept: [GridPoint]
-    let sweepsNext: [GridPoint]
     let sweep: Int
     let radarTime: Double
     /// What the latest command sounded like: names of files in Sound/.

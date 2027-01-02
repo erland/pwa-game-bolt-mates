@@ -16,11 +16,9 @@ final class BoardNode: SKNode {
     /// What the cameras see.
     private let sightLayer = SKNode()
     private var shownSight = ""
-    /// What the radars watch, and their beams going round.
+    /// The radar beams going round.
     private let radarLayer = SKNode()
-    private let radarSquares = SKNode()
     private var radarBeams: [SKNode] = []
-    private var shownSweep = ""
     /// What a radar shows once it has seen someone.
     private let alarmLayer = SKNode()
     /// The angle each camera was drawn at, so that it can be seen turning.
@@ -76,8 +74,6 @@ final class BoardNode: SKNode {
             shownSight = ""
             radarLayer.removeAllChildren()
             radarBeams = []
-            radarSquares.removeAllChildren()
-            shownSweep = ""
             alarmLayer.removeAllChildren()
             lenses = [:]
             (robotNodes + Array(boxNodes.values)).forEach { $0.removeFromParent() }
@@ -654,47 +650,40 @@ final class BoardNode: SKNode {
         }
     }
 
+    /// A 60 degree wedge for each radar, drawn pointing straight right, with a brighter leading edge,
+    /// and cut off where the radar's reach ends. What it covers is what is watched.
     private func drawRadar(_ view: GameView) {
-        guard view.radarTime > 0 else { return }
-        if radarBeams.isEmpty { makeBeams(view) }
-        let next = "\(view.index) \(side) \(view.sweep)"
-        guard next != shownSweep else { return }
-        shownSweep = next
-        radarSquares.removeAllChildren()
-        func squares(_ points: [GridPoint], alpha: CGFloat) {
-            for point in points {
-                let node = SKSpriteNode(color: Palette.radar, size: CGSize(width: side - 2, height: side - 2))
-                node.position = self.point(point)
-                node.alpha = alpha
-                radarSquares.addChild(node)
-            }
-        }
-        squares(view.swept, alpha: 0.32)
-        squares(view.sweepsNext.filter { !view.swept.contains($0) }, alpha: 0.12)
-    }
-
-    /// A 60 degree wedge for each radar, drawn pointing straight right, with a brighter leading edge.
-    private func makeBeams(_ view: GameView) {
-        radarLayer.addChild(radarSquares)
-        let reach = side * 3.5
+        guard view.radarTime > 0, radarBeams.isEmpty else { return }
+        let reach = side * 5.25
         let half = CGFloat.pi / 6
         radarBeams = view.radars.map { post in
+            let crop = SKCropNode()
+            crop.position = self.point(post)
+            // No further than the reach, and never out over the ring of stone around the level.
+            let column = CGFloat(post.x), row = CGFloat(post.y)
+            let left = min(3.5, column - 0.5), right = min(3.5, CGFloat(view.width) - 1.5 - column)
+            let up = min(3.5, row - 0.5), down = min(3.5, CGFloat(view.height) - 1.5 - row)
+            let mask = SKSpriteNode(color: .white, size: CGSize(width: (left + right) * side, height: (up + down) * side))
+            mask.position = CGPoint(x: (right - left) * side / 2, y: (up - down) * side / 2)
+            crop.maskNode = mask
             let beam = SKNode()
-            beam.position = self.point(post)
             let path = CGMutablePath()
             path.move(to: .zero)
             path.addArc(center: .zero, radius: reach, startAngle: -half, endAngle: half, clockwise: false)
             path.closeSubpath()
             let wedge = SKShapeNode(path: path)
-            wedge.fillColor = Palette.radarArm.withAlphaComponent(0.18)
+            wedge.name = "wedge"
+            wedge.fillColor = Palette.radar.withAlphaComponent(0.34)
             wedge.strokeColor = .clear
             let edge = SKSpriteNode(color: Palette.radarArm, size: CGSize(width: reach, height: side * 0.07))
+            edge.name = "edge"
             edge.anchorPoint = CGPoint(x: 0, y: 0.5)
             edge.zRotation = -half
             edge.alpha = 0.9
             beam.addChild(wedge)
             beam.addChild(edge)
-            radarLayer.addChild(beam)
+            crop.addChild(beam)
+            radarLayer.addChild(crop)
             return beam
         }
     }
@@ -709,25 +698,19 @@ final class BoardNode: SKNode {
     func sweep(_ progress: Double) {
         guard let view else { return }
         // Degrees clockwise from straight up, which SpriteKit counts the other way from the right.
-        let middle = CGFloat(view.sweep) * 10 + 30 + (CGFloat(progress) - 0.5) * 10
+        let glide = view.lost == nil ? CGFloat(progress) - 0.5 : 0
+        let middle = CGFloat(view.sweep) * 10 + 30 + glide * 10
         let angle = (90 - middle) * .pi / 180
         radarBeams.forEach { $0.zRotation = angle }
     }
 
-    /// The watched squares turn red and blink, and a beam goes from the nearest radar to the
-    /// robot it has seen, with a ring closing on it.
+    /// The beams turn red and blink, and a line goes from the nearest radar to the robot it has
+    /// seen, with a ring closing on it.
     private func pointOut(_ target: GridPoint, of view: GameView, after delay: TimeInterval) {
-        if alarmLayer.children.isEmpty {
-            for square in view.swept {
-                let node = SKSpriteNode(color: Palette.alarm, size: CGSize(width: side - 2, height: side - 2))
-                node.position = point(square)
-                node.alpha = 0.25
-                node.zPosition = -3.5 // under the robots
-                node.run(.repeatForever(.sequence([
-                    .fadeAlpha(to: 0.5, duration: 0.11), .fadeAlpha(to: 0.25, duration: 0.11),
-                ])))
-                alarmLayer.addChild(node)
-            }
+        for beam in radarBeams {
+            (beam.childNode(withName: "wedge") as? SKShapeNode)?.fillColor = Palette.alarm.withAlphaComponent(0.55)
+            (beam.childNode(withName: "edge") as? SKSpriteNode)?.color = Palette.alarm
+            beam.run(.repeatForever(.sequence([.fadeAlpha(to: 0.55, duration: 0.11), .fadeAlpha(to: 1, duration: 0.11)])))
         }
         let far = { (p: GridPoint) in hypot(Double(p.x - target.x), Double(p.y - target.y)) }
         guard let post = view.radars.min(by: { far($0) < far($1) }) else { return }

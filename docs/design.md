@@ -189,8 +189,8 @@ Webben och tvOS har samma flöde:
   kamera används bokstaven C inte till något annat.
 - **Radar** (`@`): en stolpe som vaktar rutorna högst tre steg bort med en 60° bred stråle. Strålen går
   medsols, 10° var 0,1 sekund (ett varv på 3,6 sekunder), och en ruta vaktas när dess mitt ligger under
-  den; de rutor som står på tur skymtar. En robot som rör sig från, till eller mellan vaktade rutor
-  upptäcks: rutorna blir röda, en stråle pekar ut roboten, och banan
+  den. Bara strålen ritas, fram till där räckvidden tar slut. En robot som rör sig från, till eller mellan vaktade rutor
+  upptäcks: strålen blir röd, en stråle pekar ut roboten, och banan
   börjas om. Att vända sig är ingen rörelse.
   En liten robot syns inte, och ingen syns nere i en tunnel. Radarn ser över lådor och väggar.
   Tiden står still i menyer.

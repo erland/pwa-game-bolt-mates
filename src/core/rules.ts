@@ -178,14 +178,6 @@ export function inRadar(board: Board, p: Pos, sweep?: number): boolean {
   });
 }
 
-/** The floor under the radar beams. */
-export function radarSight(board: Board, sweep: number): Pos[] {
-  return board.tiles.flatMap((t, i) => {
-    const p = { x: i % board.width, y: Math.floor(i / board.width) };
-    return t.kind !== 'wall' && t.kind !== 'void' && inRadar(board, p, sweep) ? [p] : [];
-  });
-}
-
 /**
  * The robots that the sweep catches moving: from, to or within what it watches. A small robot is
  * too little to show, and nobody shows down in a tunnel.

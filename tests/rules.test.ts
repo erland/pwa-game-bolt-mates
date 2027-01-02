@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BLINK_OFF_MS, BLINK_ON_MS, blinkTime, crackingRobot, destroyed, isBelow, isExitOpen, isPressed, kindAt, laserBeams, cameraSight, isDoorOpen, radarSight } from '../src/core/rules';
+import { BLINK_OFF_MS, BLINK_ON_MS, blinkTime, crackingRobot, destroyed, isBelow, isExitOpen, isPressed, kindAt, laserBeams, cameraSight, isDoorOpen, inRadar } from '../src/core/rules';
 import { Session } from '../src/core/session';
 import type { LevelData, Module } from '../src/core/types';
 
@@ -548,9 +548,9 @@ describe('radars', () => {
     for (let i = 0; i < times; i++) s.command(0, { type: 'sweep' });
   };
 
-  it('watch the squares under a beam 60 degrees wide', () => {
+  it('watch the squares whose middle a beam 60 degrees wide covers', () => {
     const s = room();
-    const east = (sweep: number) => radarSight(s.board, sweep).some((p) => p.x === 4 && p.y === 1);
+    const east = (sweep: number) => inRadar(s.board, { x: 4, y: 1 }, sweep);
     expect([...Array(36).keys()].filter(east)).toEqual([4, 5, 6, 7, 8, 9]);
   });
 
