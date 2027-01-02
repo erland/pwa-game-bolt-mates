@@ -1038,7 +1038,7 @@ var BoltMates = (function(exports) {
 		if (!laserBeams(board, before).length && laserBeams(board, after).length) heard.add("laser");
 		if (!alarmed(board, before) && alarmed(board, after)) heard.add("larm");
 		if (command?.type === "sweep" && after.sweep === 0) heard.add("radar");
-		if (after.lost === "radar") heard.add("larm");
+		if (after.lost === "radar") heard.add("sedd");
 		if (after.lost) heard.add(DEATHS[after.lost]);
 		else if (after.broken.length > before.broken.length) heard.add("ras");
 		if (isSolved(board, after)) heard.add("klar");

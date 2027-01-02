@@ -10,7 +10,7 @@ import { connectedGamepads, createGamepadPoller } from './input/gamepad';
 import { bindKeyboard } from './input/keyboard';
 import { bindTouch } from './input/touch';
 import { LEVELS } from './levels';
-import { DEATH_MS, Renderer, WIN_MS } from './render/renderer';
+import { DEATH_MS, Renderer, SPOT_MS, WIN_MS } from './render/renderer';
 import { spriteUrl } from './render/sprites';
 
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
@@ -581,7 +581,7 @@ function mourn(dt: number): void {
   }
   if (menuOpen()) return;
   deadFor += dt;
-  if (deadFor >= DEATH_MS) lost();
+  if (deadFor >= DEATH_MS + (session.state.lost === 'radar' ? SPOT_MS : 0)) lost();
 }
 
 /** How long the level has been solved for. */

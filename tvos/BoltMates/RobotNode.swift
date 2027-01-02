@@ -112,6 +112,9 @@ final class RobotNode: PieceNode {
         turn(to: robot.dir)
     }
 
+    /// How long a radar points out whoever it has seen, before that robot is destroyed.
+    static let spotTime: TimeInterval = 0.7
+
     /// The end of a robot, once it has rolled into what kills it: "fire", "laser", "radar" or "fall".
     func die(_ cause: String, after delay: TimeInterval) {
         guard !isDead else { return }

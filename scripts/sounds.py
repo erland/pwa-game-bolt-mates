@@ -161,6 +161,9 @@ def larm():    # two quick high beeps: somebody has been seen
 def radar():   # one soft sonar ping
     d = 0.35
     return mix([(0, bell(987.8, .35, .09), 1)], d)
+def sedd():    # three sonar pips, rising: the radar has found someone
+    d = 0.55
+    return mix([(i*.11, bell(f, .3, .06), 1) for i, f in enumerate((987.8, 1318.5, 1760.0))], d)
 def lykta():   # a soft shimmer, rising
     d = 0.6
     return mix([(i*.07, bell(f, .4, .1), .3) for i, f in enumerate((784.0, 987.8, 1174.7, 1568.0))], d)
@@ -230,6 +233,7 @@ SOUNDS = {
     'ras': (ras, 0.6, 462387413333128457679966396943851458, 0),
     'larm': (larm, 0.5, 1234567890123456789012345678901234567, 0),
     'radar': (radar, 0.25, 2345678901234567890123456789012345678, 0),
+    'sedd': (sedd, 0.6, 3456789012345678901234567890123456789, 0),
     'dod-eld': (dod_eld, 0.65, 308761909378351478544671953133966037731, 0.1),
     'dod-laser': (dod_laser, 0.72, 4711905103435513808809850144043458376, 0.1),
     'dod-fall': (dod_fall, 0.75, 327459014622507669159055001517520817111, 0),

@@ -550,7 +550,7 @@ describe('radars', () => {
     s.command(0, left);
     expect(s.state.lost).toBe('radar');
     expect(destroyed(s.board, s.state)).toEqual([0]);
-    expect(s.sounds).toContain('larm');
+    expect(s.sounds).toContain('sedd');
   });
 
   it('leave be whoever moves elsewhere, turns or stands still', () => {

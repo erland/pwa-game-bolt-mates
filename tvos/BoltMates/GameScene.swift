@@ -202,7 +202,8 @@ final class GameScene: SKScene {
         }
         guard menu == nil else { return }
         deadFor += elapsed
-        if deadFor >= RobotNode.deathTime { showLostMenu(lost) }
+        let spot = lost == "radar" ? RobotNode.spotTime : 0
+        if deadFor >= RobotNode.deathTime + spot { showLostMenu(lost) }
     }
 
     /// Stops held directions from repeating, for instance when the app goes to the background.

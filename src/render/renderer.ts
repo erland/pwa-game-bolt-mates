@@ -13,6 +13,8 @@ const ROBOT_SIZE = 0.82;
 
 /** How long it takes for a robot to be destroyed. */
 export const DEATH_MS = 1300;
+/** How long a radar points out whoever it has seen, before that robot is destroyed. */
+export const SPOT_MS = 700;
 
 /** How long an elevator takes, and how big a robot looks down at tunnel level. */
 const ELEVATOR_MS = 500;
@@ -235,7 +237,7 @@ export class Renderer {
       this.rect(p.x * s + 1, p.y * s + 1, s - 2, s - 2, seen ? `rgba(255, 60, 50, ${0.32 + pulse})` : `rgba(255, 226, 90, ${0.2 + pulse})`);
     }
 
-    if (radarTime(board)) this.radar(board, state.sweep, sweeping, s, now);
+    if (radarTime(board)) this.radar(board, state.sweep, sweeping, s, now, state.lost === 'radar');
 
     const cracking = crackingRobot(board, state);
     if (cracking) this.warn(cracking.x * s, cracking.y * s, s, crumbling, now);
@@ -331,19 +333,23 @@ export class Renderer {
         const roll = driving ? 1 : 0;
         this.treads[i] = [this.treads[i][0] + (dt / 45) * (spin || roll), this.treads[i][1] + (dt / 45) * (spin ? -spin : roll)];
         // The death starts when the robot has rolled into what kills it.
-        const death = dead.includes(i) && !moving ? Math.min((now - this.diedAt) / DEATH_MS, 1) : 0;
+        const spot = state.lost === 'radar' ? SPOT_MS : 0;
+        const death = dead.includes(i) && !moving ? Math.max(0, Math.min((now - this.diedAt - spot) / DEATH_MS, 1)) : 0;
         if (death > 0) this.death(state.lost!, robot, i, s, death, now);
         else this.robot(robot, i, this.headings[i], s, activeRobots.includes(i), now, driving);
         ctx.restore();
       });
     if (party) this.cheer(state, s, party);
+    if (state.lost === 'radar') this.spotted(board, dead, s, now);
   }
 
   /** The watched quarter, a hint of the next one, and the arm going round. */
-  private radar(board: Session['board'], sweep: number, progress: number, s: number, now: number): void {
+  private radar(board: Session['board'], sweep: number, progress: number, s: number, now: number, alarm: boolean): void {
     const ctx = this.ctx;
-    for (const p of radarSight(board, sweep)) this.rect(p.x * s + 1, p.y * s + 1, s - 2, s - 2, 'rgba(110, 255, 150, 0.3)');
-    if (progress > 0.6 && Math.floor(now / 100) % 2 === 0) {
+    // Red and blinking once it has seen someone.
+    const watched = alarm ? `rgba(255, 60, 50, ${Math.floor(now / 110) % 2 ? 0.5 : 0.25})` : 'rgba(110, 255, 150, 0.3)';
+    for (const p of radarSight(board, sweep)) this.rect(p.x * s + 1, p.y * s + 1, s - 2, s - 2, watched);
+    if (!alarm && progress > 0.6 && Math.floor(now / 100) % 2 === 0) {
       for (const p of radarSight(board, (sweep + 1) % 4)) this.rect(p.x * s + 1, p.y * s + 1, s - 2, s - 2, 'rgba(110, 255, 150, 0.14)');
     }
     const angle = (sweep - 1 + progress) * (Math.PI / 2);
@@ -358,6 +364,31 @@ export class Renderer {
         ctx.stroke();
       }
     }
+  }
+
+  /** A beam from the nearest radar to each robot it has seen, and a ring closing on it. */
+  private spotted(board: Session['board'], seen: number[], s: number, now: number): void {
+    const ctx = this.ctx;
+    const t = (now - this.diedAt) / SPOT_MS;
+    if (t >= 1.4) return;
+    ctx.save();
+    ctx.globalAlpha = t < 1 ? 1 : 1 - (t - 1) / 0.4;
+    ctx.strokeStyle = '#ff3c32';
+    for (const i of seen) {
+      const robot = this.shown.robots[i];
+      const far = (p: Pos) => Math.hypot(p.x - robot.x, p.y - robot.y);
+      const [post] = radarPosts(board).sort((a, b) => far(a) - far(b));
+      const [x, y] = [(robot.x + 0.5) * s, (robot.y + 0.5) * s];
+      ctx.lineWidth = s * 0.1;
+      ctx.beginPath();
+      ctx.moveTo((post.x + 0.5) * s, (post.y + 0.5) * s);
+      ctx.lineTo(x, y);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(x, y, s * (0.5 + 0.7 * Math.max(0, 1 - t * 2)), 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   /** Rings and sparks in each robot's colour, around its exit. */

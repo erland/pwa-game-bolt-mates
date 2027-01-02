@@ -21,6 +21,8 @@ final class BoardNode: SKNode {
     private let nextQuarter = SKNode()
     private var radarArms: [SKNode] = []
     private var shownSweep = ""
+    /// What a radar shows once it has seen someone.
+    private let alarmLayer = SKNode()
     /// The angle each camera was drawn at, so that it can be seen turning.
     private var lenses: [Int: CGFloat] = [:]
     private var tileNodes: [Int: (key: String, node: SKNode)] = [:]
@@ -47,6 +49,8 @@ final class BoardNode: SKNode {
         addChild(sightLayer)
         radarLayer.zPosition = 0.95
         addChild(radarLayer)
+        alarmLayer.zPosition = 4
+        addChild(alarmLayer)
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -73,6 +77,7 @@ final class BoardNode: SKNode {
             radarLayer.removeAllChildren()
             radarArms = []
             shownSweep = ""
+            alarmLayer.removeAllChildren()
             lenses = [:]
             (robotNodes + Array(boxNodes.values)).forEach { $0.removeFromParent() }
             robotNodes = view.robots.indices.map { RobotNode(number: $0, side: side) }
@@ -120,7 +125,9 @@ final class BoardNode: SKNode {
             let from = node.position
             let duration = move(node, to: robot.position)
             if let lost = view.lost, view.destroyed.contains(i) {
-                node.die(lost, after: duration)
+                let spot = lost == "radar" ? RobotNode.spotTime : 0
+                if lost == "radar", !node.isDead { pointOut(robot.position, of: view, after: duration) }
+                node.die(lost, after: duration + spot)
                 continue
             }
             if view.solved, !node.isCelebrating {
@@ -679,6 +686,47 @@ final class BoardNode: SKNode {
             radarLayer.addChild(arm)
             return arm
         }
+    }
+
+    /// The watched quarter turns red and blinks, and a beam goes from the nearest radar to the
+    /// robot it has seen, with a ring closing on it.
+    private func pointOut(_ target: GridPoint, of view: GameView, after delay: TimeInterval) {
+        if alarmLayer.children.isEmpty {
+            for square in view.swept {
+                let node = SKSpriteNode(color: Palette.alarm, size: CGSize(width: side - 2, height: side - 2))
+                node.position = point(square)
+                node.alpha = 0.25
+                node.zPosition = -3.5 // under the robots
+                node.run(.repeatForever(.sequence([
+                    .fadeAlpha(to: 0.5, duration: 0.11), .fadeAlpha(to: 0.25, duration: 0.11),
+                ])))
+                alarmLayer.addChild(node)
+            }
+        }
+        let far = { (p: GridPoint) in hypot(Double(p.x - target.x), Double(p.y - target.y)) }
+        guard let post = view.radars.min(by: { far($0) < far($1) }) else { return }
+        let from = point(post)
+        let to = point(target)
+        let path = CGMutablePath()
+        path.move(to: from)
+        path.addLine(to: to)
+        let beam = SKShapeNode(path: path)
+        beam.strokeColor = Palette.alarm
+        beam.lineWidth = side * 0.1
+        let ring = SKShapeNode(circleOfRadius: side * 0.5)
+        ring.strokeColor = Palette.alarm
+        ring.lineWidth = side * 0.1
+        ring.position = to
+        ring.setScale(2.4)
+        for node in [beam, ring] {
+            node.alpha = 0
+            alarmLayer.addChild(node)
+            node.run(.sequence([
+                .wait(forDuration: delay), .fadeIn(withDuration: 0),
+                .wait(forDuration: RobotNode.spotTime), .fadeOut(withDuration: 0.28), .removeFromParent(),
+            ]))
+        }
+        ring.run(.sequence([.wait(forDuration: delay), .scale(to: 1, duration: RobotNode.spotTime / 2)]))
     }
 
     /// Moves the arms on, `progress` of the way through the quarter, and hints at the next one.
