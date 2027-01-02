@@ -1,7 +1,7 @@
 import './style.css';
 import { HOLD_MS } from './input/repeater';
 import { play, setSoundEnabled, stop, unlockAudio } from './audio';
-import { beltTime, BLINK_WARN_MS, blinkTime, canUse, CRACK_MS, crackingRobot, DELTA } from './core/rules';
+import { beltTime, BLINK_WARN_MS, blinkTime, radarTime, canUse, CRACK_MS, crackingRobot, DELTA } from './core/rules';
 import { Session } from './core/session';
 import { howToPlay, Tutor, type Device } from './core/tutorial';
 import type { Dir, Pos, Robot } from './core/types';
@@ -58,10 +58,12 @@ const coop = () => wantsTwo && canPlayTwo();
 let blinked = 0;
 /** How long since the belts last moved. */
 let rolled = 0;
+/** How long the radars have watched the same quarter. */
+let swept = 0;
 
 function restart(): void {
   session.restart();
-  blinked = rolled = 0;
+  blinked = rolled = swept = 0;
   stop();
 }
 const menuOpen = () => !overlay.hidden;
@@ -111,7 +113,7 @@ function load(index: number): void {
   store.set('level', String(index));
   store.set('started', '1');
   session = new Session(LEVELS[index], tutor);
-  blinked = rolled = 0;
+  blinked = rolled = swept = 0;
   active = 0;
   close();
   refresh();
@@ -330,7 +332,7 @@ function won(): void {
   });
 }
 
-const LOST = { fire: 'Roboten brann upp!', laser: 'Lasern träffade!', fall: 'Golvet gav vika!' };
+const LOST = { fire: 'Roboten brann upp!', laser: 'Lasern träffade!', fall: 'Golvet gav vika!', radar: 'Radarn upptäckte er!' };
 
 function lost(): void {
   const again = () => {
@@ -519,6 +521,19 @@ function crumble(now: number): number {
   return 0;
 }
 
+/** Turns the radars, which wait in menus. Returns how far they are through a quarter, 0 to 1. */
+function scan(dt: number): number {
+  const time = radarTime(session.board);
+  if (!time || menuOpen() || session.state.lost || session.solved) return time ? swept / time : 0;
+  swept += dt;
+  if (swept >= time) {
+    swept -= time;
+    session.command(0, { type: 'sweep' });
+    session.sounds.forEach((name) => play(name));
+  }
+  return Math.min(swept / time, 1);
+}
+
 /**
  * Runs the blinking lasers, which wait in menus. Returns how close they are to lighting up, 0 to 1,
  * once it is time to warn about it.
@@ -591,7 +606,7 @@ function frame(now: number): void {
   pollGamepads(dt);
   const warning = pulse(dt);
   convey(dt);
-  renderer.draw(session, coop() ? [0, 1] : [active], now, crumble(now), warning);
+  renderer.draw(session, coop() ? [0, 1] : [active], now, crumble(now), warning, scan(dt));
   mourn(dt);
   celebrate(dt);
   requestAnimationFrame(frame);

@@ -17,6 +17,7 @@ import type { Bench, Board, Box, LevelData, Pos, State, Tile } from './types';
  *   '/' '\\' mirror on a crate   'Y' 'Z' light receiver acting as button a or b
  *   '?' hidden floor, there only in lantern light
  *   '7' '8' '9' '0' camera looking right, left, down or up; door C is shut while one sees a robot
+ *   '@' radar
  *   'a'-'d' button         'A'-'D' door opened by the button with the same letter
  */
 export function parseLevel(data: LevelData): { board: Board; state: State } {
@@ -73,6 +74,7 @@ export function parseLevel(data: LevelData): { board: Board; state: State } {
       else if (c === '8') tile = { kind: 'camera', dir: 'left' };
       else if (c === '9') tile = { kind: 'camera', dir: 'down' };
       else if (c === '0') tile = { kind: 'camera', dir: 'up' };
+      else if (c === '@') tile = { kind: 'radar' };
       else if (c === '3' || c === '4') tile = { kind: 'sensor', robot: c === '3' ? 0 : 1 };
       else if (c !== '.') throw new Error(`${data.id}: unknown tile '${c}'`);
       tiles.push(tile);
@@ -109,6 +111,7 @@ export function parseLevel(data: LevelData): { board: Board; state: State } {
       broken: [],
       frozen: [],
       lit: false,
+      sweep: 0,
       lost: null,
     },
   };

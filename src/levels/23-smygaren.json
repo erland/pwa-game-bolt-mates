@@ -1,0 +1,13 @@
+{
+  "id": "23",
+  "name": "Smygaren",
+  "hint": "En liten robot är för liten för radarn. Knapparna öppnar dörren åt varandra.",
+  "modules": ["none", "none"],
+  "rows": [
+    "#############",
+    "#1.m.....A.5#",
+    "#.....@..#..#",
+    "#2......a#a6#",
+    "#############"
+  ]
+}

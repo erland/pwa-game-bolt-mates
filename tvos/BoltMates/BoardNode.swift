@@ -16,6 +16,11 @@ final class BoardNode: SKNode {
     /// What the cameras see.
     private let sightLayer = SKNode()
     private var shownSight = ""
+    /// What the radars watch, and their arms going round.
+    private let radarLayer = SKNode()
+    private let nextQuarter = SKNode()
+    private var radarArms: [SKNode] = []
+    private var shownSweep = ""
     /// The angle each camera was drawn at, so that it can be seen turning.
     private var lenses: [Int: CGFloat] = [:]
     private var tileNodes: [Int: (key: String, node: SKNode)] = [:]
@@ -40,6 +45,8 @@ final class BoardNode: SKNode {
         addChild(lightLayer)
         sightLayer.zPosition = 0.9
         addChild(sightLayer)
+        radarLayer.zPosition = 0.95
+        addChild(radarLayer)
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -63,6 +70,9 @@ final class BoardNode: SKNode {
             shownLasers = ""
             sightLayer.removeAllChildren()
             shownSight = ""
+            radarLayer.removeAllChildren()
+            radarArms = []
+            shownSweep = ""
             lenses = [:]
             (robotNodes + Array(boxNodes.values)).forEach { $0.removeFromParent() }
             robotNodes = view.robots.indices.map { RobotNode(number: $0, side: side) }
@@ -94,6 +104,7 @@ final class BoardNode: SKNode {
         drawTiles(view)
         drawLight(view)
         drawSight(view)
+        drawRadar(view)
         drawBeams(view, active: active)
         drawLasers(view)
 
@@ -420,6 +431,8 @@ final class BoardNode: SKNode {
                 lenses[index] = aim
             }
             add(camera, to: node, z: 0.1)
+        case .radar:
+            add(Art.sprite("radar", size: s), to: node, z: 0.1)
         case .receiver:
             add(Art.sprite("receiver-\(id)\(active ? "-lit" : "")", size: s), to: node, z: 0.1)
         case .crack:
@@ -631,6 +644,50 @@ final class BoardNode: SKNode {
                 laserLayer.addChild(node)
             }
         }
+    }
+
+    private func drawRadar(_ view: GameView) {
+        guard view.radarTime > 0 else { return }
+        let next = "\(view.index) \(side) \(view.sweep)"
+        guard next != shownSweep else { return }
+        shownSweep = next
+        radarLayer.removeAllChildren()
+        nextQuarter.removeAllChildren()
+        func squares(_ points: [GridPoint], alpha: CGFloat, in parent: SKNode) {
+            for point in points {
+                let node = SKSpriteNode(color: Palette.radar, size: CGSize(width: side - 2, height: side - 2))
+                node.position = self.point(point)
+                node.alpha = alpha
+                parent.addChild(node)
+            }
+        }
+        squares(view.swept, alpha: 0.3, in: radarLayer)
+        squares(view.sweepsNext, alpha: 0.14, in: nextQuarter)
+        nextQuarter.isHidden = true
+        radarLayer.addChild(nextQuarter)
+        radarArms = view.radars.map { post in
+            let arm = SKNode()
+            arm.position = self.point(post)
+            let reach = side * 3
+            for trail in 0..<6 {
+                let line = SKSpriteNode(color: Palette.radarArm, size: CGSize(width: reach, height: side * 0.07))
+                line.anchorPoint = CGPoint(x: 0, y: 0.5)
+                line.zRotation = CGFloat(trail) * 0.07
+                line.alpha = 0.8 * (1 - CGFloat(trail) / 6)
+                arm.addChild(line)
+            }
+            radarLayer.addChild(arm)
+            return arm
+        }
+    }
+
+    /// Moves the arms on, `progress` of the way through the quarter, and hints at the next one.
+    func sweep(_ progress: Double) {
+        guard let view else { return }
+        // Clockwise on screen; quarter 0 runs from twelve to three o'clock.
+        let angle = (1 - CGFloat(view.sweep) - CGFloat(progress)) * .pi / 2
+        radarArms.forEach { $0.zRotation = angle }
+        nextQuarter.isHidden = !(progress > 0.6 && Int(progress * view.radarTime * 10) % 2 == 0)
     }
 
     /// The squares the cameras watch, red when they see a robot.

@@ -1,5 +1,5 @@
 import { HOLD_MS, STEP_MS } from '../input/repeater';
-import { alarmed, cameraDir, cameraSight, BELT_MS, type Beam, beltsRun, crackingRobot, DELTA, destroyed, isBelow, isDoorOpen, isExitOpen, isPressed, kindAt, laserBeams, lanternLight, magnetTarget, tileAt } from '../core/rules';
+import { alarmed, radarPosts, radarSight, radarTime, RADAR_RANGE, cameraDir, cameraSight, BELT_MS, type Beam, beltsRun, crackingRobot, DELTA, destroyed, isBelow, isDoorOpen, isExitOpen, isPressed, kindAt, laserBeams, lanternLight, magnetTarget, tileAt } from '../core/rules';
 import type { Session } from '../core/session';
 import type { Box, Pos, Robot } from '../core/types';
 import { sprite } from './sprites';
@@ -71,7 +71,8 @@ export class Renderer {
 
   /** `crumbling` is how close a cracked floor is to giving way under a robot, 0 to 1. */
   /** `warning` is how close the blinking lasers are to lighting up, once that should be shown. */
-  draw(session: Session, activeRobots: number[], now: number, crumbling = 0, warning = 0): void {
+  /** `sweeping` is how far the radars have got through the quarter they watch. */
+  draw(session: Session, activeRobots: number[], now: number, crumbling = 0, warning = 0, sweeping = 0): void {
     const dt = Math.min(now - this.last, 50);
     this.last = now;
     this.frameTime = dt;
@@ -190,6 +191,8 @@ export class Renderer {
           this.image(`sensor-${tile.robot + 1}`, px, py, s);
         } else if (tile.kind === 'emitter') {
           this.turned(tile.blinking ? 'emitter-blink' : 'emitter', mid.x, mid.y, s, Math.atan2(DELTA[tile.dir].y, DELTA[tile.dir].x));
+        } else if (tile.kind === 'radar') {
+          this.image('radar', px, py, s);
         } else if (tile.kind === 'camera') {
           const dir = DELTA[cameraDir(board, state, tile.dir)];
           const aim = Math.atan2(dir.y, dir.x);
@@ -231,6 +234,8 @@ export class Renderer {
     for (const p of cameraSight(board, state)) {
       this.rect(p.x * s + 1, p.y * s + 1, s - 2, s - 2, seen ? `rgba(255, 60, 50, ${0.32 + pulse})` : `rgba(255, 226, 90, ${0.2 + pulse})`);
     }
+
+    if (radarTime(board)) this.radar(board, state.sweep, sweeping, s, now);
 
     const cracking = crackingRobot(board, state);
     if (cracking) this.warn(cracking.x * s, cracking.y * s, s, crumbling, now);
@@ -332,6 +337,27 @@ export class Renderer {
         ctx.restore();
       });
     if (party) this.cheer(state, s, party);
+  }
+
+  /** The watched quarter, a hint of the next one, and the arm going round. */
+  private radar(board: Session['board'], sweep: number, progress: number, s: number, now: number): void {
+    const ctx = this.ctx;
+    for (const p of radarSight(board, sweep)) this.rect(p.x * s + 1, p.y * s + 1, s - 2, s - 2, 'rgba(110, 255, 150, 0.3)');
+    if (progress > 0.6 && Math.floor(now / 100) % 2 === 0) {
+      for (const p of radarSight(board, (sweep + 1) % 4)) this.rect(p.x * s + 1, p.y * s + 1, s - 2, s - 2, 'rgba(110, 255, 150, 0.14)');
+    }
+    const angle = (sweep - 1 + progress) * (Math.PI / 2);
+    for (const at of radarPosts(board)) {
+      const [x, y] = [(at.x + 0.5) * s, (at.y + 0.5) * s];
+      for (let trail = 0; trail < 6; trail++) {
+        ctx.strokeStyle = `rgba(190, 255, 200, ${0.8 * (1 - trail / 6)})`;
+        ctx.lineWidth = s * 0.07;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + Math.cos(angle - trail * 0.07) * s * RADAR_RANGE, y + Math.sin(angle - trail * 0.07) * s * RADAR_RANGE);
+        ctx.stroke();
+      }
+    }
   }
 
   /** Rings and sparks in each robot's colour, around its exit. */
@@ -732,7 +758,7 @@ export class Renderer {
   }
 
   /** The end of a robot, drawn around the origin. `t` runs from 0 to 1. */
-  private death(cause: 'fire' | 'laser' | 'fall', robot: Robot, i: number, s: number, t: number, now: number): void {
+  private death(cause: 'fire' | 'laser' | 'fall' | 'radar', robot: Robot, i: number, s: number, t: number, now: number): void {
     const ctx = this.ctx;
     const circle = (x: number, y: number, r: number, color: string) => {
       ctx.fillStyle = color;

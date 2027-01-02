@@ -112,7 +112,7 @@ final class RobotNode: PieceNode {
         turn(to: robot.dir)
     }
 
-    /// The end of a robot, once it has rolled into what kills it: "fire", "laser" or "fall".
+    /// The end of a robot, once it has rolled into what kills it: "fire", "laser", "radar" or "fall".
     func die(_ cause: String, after delay: TimeInterval) {
         guard !isDead else { return }
         isDead = true
@@ -124,7 +124,7 @@ final class RobotNode: PieceNode {
             self.body.texture = Art.texture("robot-\(self.number + 1)-blink")
             switch cause {
             case "fire": self.burn()
-            case "laser": self.burst()
+            case "laser", "radar": self.burst()
             default: self.fall()
             }
         }]))

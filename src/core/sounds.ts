@@ -4,11 +4,11 @@ import type { Board, Command, Pos, State } from './types';
 /** Every sound the game can make. Each has a file of the same name in tvos/BoltMates/Sound. */
 export const SOUNDS = [
   'kor', 'knuff', 'magnet', 'kolv', 'lyft', 'byte', 'dorr', 'hiss-ner', 'hiss-upp', 'spegel', 'band', 'lykta', 'frys', 'uttag', 'utgang', 'klar', 'teleport', 'krymp',
-  'larm', 'laser', 'spricka', 'ras', 'dod-eld', 'dod-laser', 'dod-fall',
+  'larm', 'radar', 'laser', 'spricka', 'ras', 'dod-eld', 'dod-laser', 'dod-fall',
 ] as const;
 export type Sound = (typeof SOUNDS)[number];
 
-const DEATHS = { fire: 'dod-eld', laser: 'dod-laser', fall: 'dod-fall' } as const;
+const DEATHS = { fire: 'dod-eld', laser: 'dod-laser', fall: 'dod-fall', radar: 'dod-laser' } as const;
 
 const moved = (a: Pos, b: Pos): boolean => a.x !== b.x || a.y !== b.y;
 
@@ -64,6 +64,10 @@ export function soundsFor(board: Board, before: State, after: State, robot = 0, 
   if (!laserBeams(board, before).length && laserBeams(board, after).length) heard.add('laser');
 
   if (!alarmed(board, before) && alarmed(board, after)) heard.add('larm');
+
+  // A ping each time the sweep comes round, and the alarm when it has caught someone.
+  if (command?.type === 'sweep' && after.sweep === 0) heard.add('radar');
+  if (after.lost === 'radar') heard.add('larm');
 
   if (after.lost) heard.add(DEATHS[after.lost]);
   else if (after.broken.length > before.broken.length) heard.add('ras');

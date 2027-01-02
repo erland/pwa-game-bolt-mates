@@ -19,5 +19,8 @@ import l17 from './17-isstralen.json';
 import l18 from './18-kameran.json';
 import l19 from './19-vakten.json';
 import l20 from './20-skottet.json';
+import l21 from './21-radarn.json';
+import l22 from './22-tyst-last.json';
+import l23 from './23-smygaren.json';
 
-export const LEVELS = [l01, l02, l03, l04, l05, l06, l07, l08, l09, l10, l11, l12, l13, l14, l15, l16, l17, l18, l19, l20] as LevelData[];
+export const LEVELS = [l01, l02, l03, l04, l05, l06, l07, l08, l09, l10, l11, l12, l13, l14, l15, l16, l17, l18, l19, l20, l21, l22, l23] as LevelData[];

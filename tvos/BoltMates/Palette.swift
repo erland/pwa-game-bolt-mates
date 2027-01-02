@@ -27,6 +27,8 @@ enum Palette {
     static let warp = UIColor(hex: 0x78e6ff)
     static let cheer = [UIColor(hex: 0xf7943e), UIColor(hex: 0x45c2b4)]
     static let confetti = UIColor(hex: 0xfff3b0)
+    static let radar = UIColor(hex: 0x6eff96)
+    static let radarArm = UIColor(hex: 0xbeffc8)
     static let watched = UIColor(hex: 0xffe25a)
     static let alarm = UIColor(hex: 0xff3c32)
     static let lanternLight = UIColor(hex: 0xffd45c)

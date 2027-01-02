@@ -1,0 +1,13 @@
+{
+  "id": "21",
+  "name": "Radarn",
+  "hint": "Stå still när svepet går över er, och rulla på när det har gått förbi.",
+  "modules": ["none", "none"],
+  "rows": [
+    "#############",
+    "#1.........5#",
+    "#.....@.....#",
+    "#2.........6#",
+    "#############"
+  ]
+}

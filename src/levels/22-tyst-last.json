@@ -1,0 +1,13 @@
+{
+  "id": "22",
+  "name": "Tyst last",
+  "hint": "Radarn märker också den som knuffar. Flytta cellen i etapper.",
+  "modules": ["none", "none"],
+  "rows": [
+    "###########",
+    "#1.......5#",
+    "#....@....#",
+    "#2%....+.6#",
+    "###########"
+  ]
+}

@@ -54,6 +54,9 @@ med tidigare. Än finns inga världar i spelet, bara banorna nedan i en följd.
 | 18 | Kameran | skymma kameran med en låda | klar |
 | 19 | Vakten | den ena vrider kameran medan den andra smyger förbi | klar |
 | 20 | Skottet | skjut en låda genom röret så att den skymmer sikten | klar |
+| 21 | Radarn | stå still när svepet går över | klar |
+| 22 | Tyst last | knuffa cellen i etapper, för den som knuffar märks också | klar |
+| 23 | Smygaren | en liten robot syns inte, och knapparna öppnar åt varandra | klar |
 
 ### Ledtexter
 
@@ -97,7 +100,7 @@ tests/        tester för regler, banor, ljud, grafik, bryggan och core.js
 **Bygg om och checka in den när `src/core`, `src/levels` eller `src/native` ändras** –
 GitHub Actions stoppar annars. En ny eller ändrad bana behöver också en lösning i
 `tvos/BoltMatesTests/solutions.json` (en rad per bana; varje drag är robot och `u`, `d`, `l`, `r`, `a` (Använd), `w` (blinkande lasrar
-slår om) eller `t` (rullbanden går ett steg)).
+slår om), `t` (rullbanden går ett steg) eller `s` (radarn flyttar sig)).
 
 Kärnan får inte använda webb- eller Node-API:er; JavaScriptCore har bara själva språket.
 
@@ -184,6 +187,11 @@ Webben och tvOS har samma flöde:
   glaslådor, och en låda mot linsen gör kameran blind. Ingen syns nere i en tunnel. Med `turns` i
   banfilen vrids alla kameror ett kvarts varv medsols medan den knappen hålls ned. På banor med
   kamera används bokstaven C inte till något annat.
+- **Radar** (`@`): en stolpe som vaktar rutorna högst tre steg bort, en fjärdedel i taget. Sektorn går
+  medsols och flyttar sig var 0,9 sekund; strax innan blinkar nästa fram. En robot som rör sig från,
+  till eller inom den lysande sektorn upptäcks, och banan börjas om. Att vända sig är ingen rörelse.
+  En liten robot syns inte, och ingen syns nere i en tunnel. Radarn ser över lådor och väggar.
+  Tiden står still i menyer.
 - **Krympmaskin** (`m`): varje gång en robot går dit byter den storlek. En liten robot kommer genom
   smala gångar (`:`) och bräcker inte sprucket golv, men kan inte knuffa eller använda sin modul.
 - **Teleport** (`o`, två stycken): **Använd** på plattan skickar roboten till den andra, och
@@ -233,6 +241,7 @@ Alla steg (banfil, ordning, lösning, tester, CI och bantabellen) står i
 '>' '<' 'v' 'n' laser åt det hållet   '3' '4' platta för robot 1 eller 2
 '}' '{' 'W' 'M' blinkande laser åt höger, vänster, ner eller upp
 '7' '8' '9' '0' kamera åt höger, vänster, ner eller upp
+'@' radar
 ```
 
 `npm test` visar att banan går att lösa. `solve(board, state, allow)` kan förbjuda vissa drag

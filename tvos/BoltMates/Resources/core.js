@@ -88,7 +88,7 @@ var BoltMates = (function(exports) {
 			for (let d = 1;; d++) {
 				const p = step(robot, robot.dir, d);
 				const t = tileAt(board, p);
-				if (t.kind === "wall" || t.kind === "void" || t.kind === "emitter" || t.kind === "receiver" || t.kind === "camera") break;
+				if (t.kind === "wall" || t.kind === "void" || t.kind === "emitter" || t.kind === "receiver" || t.kind === "camera" || t.kind === "radar") break;
 				if (t.kind === "door" && !isHeld(board, state, t.id) && !occupied(state, p)) break;
 				lit.push(p);
 				if (boxAt(state, p) >= 0) break;
@@ -120,6 +120,7 @@ var BoltMates = (function(exports) {
 				"emitter",
 				"receiver",
 				"camera",
+				"radar",
 				"tunnel"
 			].includes(t.kind)) return true;
 			if (t.kind === "door" && !isHeld(board, state, t.id) && !occupied(state, p)) return true;
@@ -151,6 +152,46 @@ var BoltMates = (function(exports) {
 	function alarmed(board, state) {
 		const sight = cameraSight(board, state);
 		return state.robots.some((r) => !isBelow(board, state, r) && sight.some((p) => same(p, r)));
+	}
+	/** How long until the radars turn, or 0 on a level without any. The core has no clock: send 'sweep'. */
+	var radarTime = (board) => board.tiles.some((t) => t.kind === "radar") ? 900 : 0;
+	/** The quarter around a radar that an offset lies in; each square is in exactly one. */
+	var quarter = (dx, dy) => dx > 0 && dy <= 0 ? 0 : dx >= 0 && dy > 0 ? 1 : dx < 0 && dy >= 0 ? 2 : 3;
+	function radarPosts(board) {
+		return board.tiles.flatMap((t, i) => t.kind === "radar" ? [{
+			x: i % board.width,
+			y: Math.floor(i / board.width)
+		}] : []);
+	}
+	/** Is this square within reach of a radar, in the given quarter, or in any? */
+	function inRadar(board, p, sweep) {
+		return radarPosts(board).some((at) => {
+			const [dx, dy] = [p.x - at.x, p.y - at.y];
+			const reach = Math.max(Math.abs(dx), Math.abs(dy));
+			return reach > 0 && reach <= 3 && (sweep === void 0 || quarter(dx, dy) === sweep);
+		});
+	}
+	/** The floor that the radars watch in this quarter. */
+	function radarSight(board, sweep) {
+		return board.tiles.flatMap((t, i) => {
+			const p = {
+				x: i % board.width,
+				y: Math.floor(i / board.width)
+			};
+			return t.kind !== "wall" && t.kind !== "void" && inRadar(board, p, sweep) ? [p] : [];
+		});
+	}
+	/**
+	* The robots that the sweep catches moving: from, to or within what it watches. A small robot is
+	* too little to show, and nobody shows down in a tunnel.
+	*/
+	function noticed(board, before, after) {
+		if (!radarTime(board)) return [];
+		return [0, 1].filter((i) => {
+			const [from, to] = [before.robots[i], after.robots[i]];
+			if (same(from, to) || to.carried || to.small || isBelow(board, after, to)) return false;
+			return inRadar(board, from, after.sweep) || inRadar(board, to, after.sweep);
+		});
 	}
 	var GROUND = /* @__PURE__ */ new Set([
 		"floor",
@@ -556,7 +597,7 @@ var BoltMates = (function(exports) {
 			for (;;) {
 				const raw = tileAt(board, p);
 				const box = boxAt(state, p);
-				if (raw.kind === "wall" || raw.kind === "void" || raw.kind === "emitter" || raw.kind === "camera" || raw.kind === "tunnel") return;
+				if (raw.kind === "wall" || raw.kind === "void" || raw.kind === "emitter" || raw.kind === "camera" || raw.kind === "radar" || raw.kind === "tunnel") return;
 				if (raw.kind === "receiver") {
 					beams.push({
 						...p,
@@ -688,6 +729,7 @@ var BoltMates = (function(exports) {
 	/** The robots that have just been destroyed, for whoever shows it happening. */
 	function destroyed(board, state) {
 		if (!state.lost) return [];
+		if (state.lost === "radar") return state.caught ?? [];
 		const beams = state.lost === "laser" ? laserBeams(board, state) : [];
 		const hit = (r) => {
 			if (state.lost === "fire") return kindAt(board, state, r) === "fire";
@@ -703,8 +745,19 @@ var BoltMates = (function(exports) {
 			...state,
 			lit: !state.lit
 		}) : state;
+		if (command.type === "sweep") return radarTime(board) ? {
+			...state,
+			sweep: (state.sweep + 1) % 4
+		} : state;
 		const next = command.type === "tick" ? tick$1(board, state) : command.type === "move" ? move(board, state, robot, command.dir) : command.type === "steer" ? steer$1(board, state, robot, command.dir) : use(board, state, robot);
-		return next === state || next.lost ? next : burn(board, next);
+		if (next === state || next.lost) return next;
+		const burnt = burn(board, next);
+		const caught = burnt.lost ? [] : noticed(board, state, burnt);
+		return caught.length ? {
+			...burnt,
+			lost: "radar",
+			caught
+		} : burnt;
 	}
 	/** The exit opens once every socket holds a power cell. Levels without sockets are always open. */
 	function isExitOpen(board, state) {
@@ -734,6 +787,7 @@ var BoltMates = (function(exports) {
 	*   '/' '\\' mirror on a crate   'Y' 'Z' light receiver acting as button a or b
 	*   '?' hidden floor, there only in lantern light
 	*   '7' '8' '9' '0' camera looking right, left, down or up; door C is shut while one sees a robot
+	*   '@' radar
 	*   'a'-'d' button         'A'-'D' door opened by the button with the same letter
 	*/
 	function parseLevel(data) {
@@ -878,6 +932,7 @@ var BoltMates = (function(exports) {
 				kind: "camera",
 				dir: "up"
 			};
+			else if (c === "@") tile = { kind: "radar" };
 			else if (c === "3" || c === "4") tile = {
 				kind: "sensor",
 				robot: c === "3" ? 0 : 1
@@ -922,6 +977,7 @@ var BoltMates = (function(exports) {
 				broken: [],
 				frozen: [],
 				lit: false,
+				sweep: 0,
 				lost: null
 			}
 		};
@@ -930,7 +986,8 @@ var BoltMates = (function(exports) {
 	var DEATHS = {
 		fire: "dod-eld",
 		laser: "dod-laser",
-		fall: "dod-fall"
+		fall: "dod-fall",
+		radar: "dod-laser"
 	};
 	var moved = (a, b) => a.x !== b.x || a.y !== b.y;
 	/**
@@ -980,6 +1037,8 @@ var BoltMates = (function(exports) {
 		if (!isExitOpen(board, before) && isExitOpen(board, after)) heard.add("utgang");
 		if (!laserBeams(board, before).length && laserBeams(board, after).length) heard.add("laser");
 		if (!alarmed(board, before) && alarmed(board, after)) heard.add("larm");
+		if (command?.type === "sweep" && after.sweep === 0) heard.add("radar");
+		if (after.lost === "radar") heard.add("larm");
 		if (after.lost) heard.add(DEATHS[after.lost]);
 		else if (after.broken.length > before.broken.length) heard.add("ras");
 		if (isSolved(board, after)) heard.add("klar");
@@ -1119,6 +1178,7 @@ var BoltMates = (function(exports) {
 		read("shrinker", has("shrinker"), "Krympmaskinen gör roboten liten, så att den kommer genom smala gångar."),
 		read("elevator", has("elevator"), "Hissen åker ner till tunneln medan någon står på dess knapp."),
 		read("camera", has("camera"), "Så länge kameran ser en robot är dörr C stängd. En låda skymmer sikten."),
+		read("radar", has("radar"), "Stå still när radarns svep går över er. En liten robot syns inte."),
 		read("belt", has("belt"), "Rullbandet flyttar allt som står på det."),
 		read("lantern", (c) => c.state.robots.some((r) => r.module === "lantern"), "Lyktan visar dolda golv rakt framför roboten.")
 	];
@@ -1467,6 +1527,45 @@ var BoltMates = (function(exports) {
 				"#1.2...#..6#",
 				"############"
 			]
+		},
+		{
+			id: "21",
+			name: "Radarn",
+			hint: "Stå still när svepet går över er, och rulla på när det har gått förbi.",
+			modules: ["none", "none"],
+			rows: [
+				"#############",
+				"#1.........5#",
+				"#.....@.....#",
+				"#2.........6#",
+				"#############"
+			]
+		},
+		{
+			id: "22",
+			name: "Tyst last",
+			hint: "Radarn märker också den som knuffar. Flytta cellen i etapper.",
+			modules: ["none", "none"],
+			rows: [
+				"###########",
+				"#1.......5#",
+				"#....@....#",
+				"#2%....+.6#",
+				"###########"
+			]
+		},
+		{
+			id: "23",
+			name: "Smygaren",
+			hint: "En liten robot är för liten för radarn. Knapparna öppnar dörren åt varandra.",
+			modules: ["none", "none"],
+			rows: [
+				"#############",
+				"#1.m.....A.5#",
+				"#.....@..#..#",
+				"#2......a#a6#",
+				"#############"
+			]
 		}
 	];
 	// src/native/bridge.ts
@@ -1562,6 +1661,11 @@ var BoltMates = (function(exports) {
 			light: lanternLight(board, state),
 			sight: cameraSight(board, state),
 			alarm: alarmed(board, state),
+			radars: radarPosts(board),
+			swept: radarSight(board, state.sweep),
+			sweepsNext: radarSight(board, (state.sweep + 1) % 4),
+			sweep: state.sweep,
+			radarTime: radarTime(board) / 1e3,
 			beltTime: beltTime(board, state) / 1e3,
 			lit: state.lit,
 			blinkTime: blinkTime(board, state) / 1e3,
@@ -1622,6 +1726,11 @@ var BoltMates = (function(exports) {
 		session.command(0, { type: "wait" });
 		return view();
 	}
+	/** Called when the radars have watched a quarter for long enough. */
+	function sweep() {
+		session.command(0, { type: "sweep" });
+		return view();
+	}
 	/** Called each time the running belts should move a step. */
 	function tick() {
 		session.command(0, { type: "tick" });
@@ -1645,6 +1754,7 @@ var BoltMates = (function(exports) {
 	exports.loadTips = loadTips;
 	exports.restart = restart;
 	exports.steer = steer;
+	exports.sweep = sweep;
 	exports.switched = switched;
 	exports.tick = tick;
 	exports.tip = tip;
