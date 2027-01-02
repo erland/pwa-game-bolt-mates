@@ -172,7 +172,7 @@ var BoltMates = (function(exports) {
 			const [dx, dy] = [p.x - at.x, p.y - at.y];
 			const reach = Math.max(Math.abs(dx), Math.abs(dy));
 			if (reach === 0 || reach > 3) return false;
-			return sweep === void 0 || (bearing(dx, dy) - sweep * 10 + 360 + 1e-6) % 360 < 60;
+			return sweep === void 0 || (bearing(dx, dy) - sweep * 10 + 360 + 1e-6) % 360 < 80;
 		});
 	}
 	/**
@@ -183,7 +183,7 @@ var BoltMates = (function(exports) {
 		if (!radarTime(board)) return [];
 		return [0, 1].filter((i) => {
 			const [from, to] = [before.robots[i], after.robots[i]];
-			if (same(from, to) || to.carried || to.small || isBelow(board, after, to)) return false;
+			if (same(from, to) || !shows(board, after, to)) return false;
 			return inRadar(board, from, after.sweep) || inRadar(board, to, after.sweep);
 		});
 	}
@@ -732,6 +732,29 @@ var BoltMates = (function(exports) {
 		};
 		return [0, 1].filter((i) => hit(state.robots[i]));
 	}
+	/** A radar notices no robot that is carried, too little to show, or down in a tunnel. */
+	var shows = (board, state, r) => !r.carried && !r.small && !isBelow(board, state, r);
+	/** The robots that the beam has just reached standing still: heard of, but not seen. */
+	function radarEchoes(board, before, after) {
+		if (!radarTime(board) || after.lost) return [];
+		return [0, 1].filter((i) => {
+			const r = after.robots[i];
+			return before.sweep !== after.sweep && same(before.robots[i], r) && shows(board, after, r) && inRadar(board, r, after.sweep) && !inRadar(board, r, before.sweep);
+		});
+	}
+	/** Turns the beams, and catches a robot that is still rolling when one comes over it. */
+	function turnRadars(board, state, turns, rolling) {
+		const turned = {
+			...state,
+			sweep: (state.sweep + turns) % 36
+		};
+		const caught = rolling.filter((i) => shows(board, turned, turned.robots[i]) && inRadar(board, turned.robots[i], turned.sweep));
+		return caught.length ? {
+			...turned,
+			lost: "radar",
+			caught
+		} : turned;
+	}
 	/** Returns the same object when nothing at all happened. */
 	function apply(board, state, robot, command) {
 		if (state.lost) return state;
@@ -739,10 +762,7 @@ var BoltMates = (function(exports) {
 			...state,
 			lit: !state.lit
 		}) : state;
-		if (command.type === "sweep") return radarTime(board) ? {
-			...state,
-			sweep: (state.sweep + (command.turns ?? 1)) % 36
-		} : state;
+		if (command.type === "sweep") return radarTime(board) ? turnRadars(board, state, command.turns ?? 1, command.rolling ?? []) : state;
 		const next = command.type === "tick" ? tick$1(board, state) : command.type === "move" ? move(board, state, robot, command.dir) : command.type === "steer" ? steer$1(board, state, robot, command.dir) : use(board, state, robot);
 		if (next === state || next.lost) return next;
 		const burnt = burn(board, next);
@@ -1032,6 +1052,7 @@ var BoltMates = (function(exports) {
 		if (!laserBeams(board, before).length && laserBeams(board, after).length) heard.add("laser");
 		if (!alarmed(board, before) && alarmed(board, after)) heard.add("larm");
 		if (command?.type === "sweep" && after.sweep < before.sweep) heard.add("radar");
+		if (radarEchoes(board, before, after).length) heard.add("eko");
 		if (after.lost === "radar") heard.add("sedd");
 		if (after.lost) heard.add(DEATHS[after.lost]);
 		else if (after.broken.length > before.broken.length) heard.add("ras");
@@ -1046,6 +1067,8 @@ var BoltMates = (function(exports) {
 		state;
 		/** What the latest command or collapse sounded like. */
 		sounds = [];
+		/** The robots that the latest turn of the radars reached standing still. */
+		echoes = [];
 		initial;
 		constructor(data, tutor) {
 			this.tutor = tutor;
@@ -1059,10 +1082,12 @@ var BoltMates = (function(exports) {
 		/** Returns true if something visibly changed. */
 		command(robot, command) {
 			this.sounds = [];
+			this.echoes = [];
 			if (this.solved) return false;
 			const next = apply(this.board, this.state, robot, command);
 			if (next === this.state) return false;
 			this.sounds = soundsFor(this.board, this.state, next, robot, command);
+			this.echoes = radarEchoes(this.board, this.state, next);
 			this.tutor?.observe(this.board, this.state, next, robot, command);
 			this.state = next;
 			return true;
@@ -1076,6 +1101,7 @@ var BoltMates = (function(exports) {
 		restart() {
 			this.state = this.initial;
 			this.sounds = [];
+			this.echoes = [];
 		}
 	};
 	// src/core/tutorial.ts
@@ -1657,6 +1683,7 @@ var BoltMates = (function(exports) {
 			alarm: alarmed(board, state),
 			radars: radarPosts(board),
 			sweep: state.sweep,
+			echoes: session.echoes,
 			radarTime: radarTime(board) / 1e3,
 			beltTime: beltTime(board, state) / 1e3,
 			lit: state.lit,
@@ -1719,10 +1746,11 @@ var BoltMates = (function(exports) {
 		return view();
 	}
 	/** Called each time the radar beams are due to turn on. The tests turn them further at once. */
-	function sweep(turns = 1) {
+	function sweep(turns = 1, rolling = []) {
 		session.command(0, {
 			type: "sweep",
-			turns
+			turns,
+			rolling
 		});
 		return view();
 	}

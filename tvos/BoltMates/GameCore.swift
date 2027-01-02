@@ -30,7 +30,7 @@ final class GameCore {
     func steer(robot: Int, _ direction: Direction) -> GameView { call("steer", robot, direction.rawValue) }
     func use(robot: Int) -> GameView { call("command", robot, "action") }
     func tick() -> GameView { call("tick") }
-    func sweep(turns: Int = 1) -> GameView { call("sweep", turns) }
+    func sweep(turns: Int = 1, rolling: [Int] = []) -> GameView { call("sweep", turns, rolling) }
     func blink() -> GameView { call("blink") }
     func collapse() -> GameView { call("collapse") }
     func restart() -> GameView { call("restart") }

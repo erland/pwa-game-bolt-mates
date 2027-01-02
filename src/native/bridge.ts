@@ -55,6 +55,7 @@ function view(): string {
     alarm: alarmed(board, state),
     radars: radarPosts(board),
     sweep: state.sweep,
+    echoes: session.echoes,
     radarTime: radarTime(board) / 1000,
     beltTime: beltTime(board, state) / 1000,
     lit: state.lit,
@@ -118,8 +119,8 @@ export function blink(): string {
 }
 
 /** Called each time the radar beams are due to turn on. The tests turn them further at once. */
-export function sweep(turns = 1): string {
-  session.command(0, { type: 'sweep', turns });
+export function sweep(turns = 1, rolling: number[] = []): string {
+  session.command(0, { type: 'sweep', turns, rolling });
   return view();
 }
 

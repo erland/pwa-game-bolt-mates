@@ -548,10 +548,10 @@ describe('radars', () => {
     for (let i = 0; i < times; i++) s.command(0, { type: 'sweep' });
   };
 
-  it('watch the squares whose middle a beam 60 degrees wide covers', () => {
+  it('watch the squares whose middle a beam 80 degrees wide covers', () => {
     const s = room();
     const east = (sweep: number) => inRadar(s.board, { x: 4, y: 1 }, sweep);
-    expect([...Array(36).keys()].filter(east)).toEqual([4, 5, 6, 7, 8, 9]);
+    expect([...Array(36).keys()].filter(east)).toEqual([2, 3, 4, 5, 6, 7, 8, 9]);
   });
 
   it('catch a robot that moves under the beam', () => {
@@ -570,6 +570,26 @@ describe('radars', () => {
     turn(s, 6);
     s.command(0, { type: 'steer', dir: 'left' });
     expect(s.state.lost).toBeNull();
+  });
+
+  it('hear of, but do not see, a robot standing still when the beam reaches it', () => {
+    const s = room();
+    turn(s, 1);
+    expect(s.echoes).toEqual([]);
+    turn(s, 1);
+    expect(s.echoes).toEqual([0]);
+    expect(s.sounds).toContain('eko');
+    expect(s.state.lost).toBeNull();
+    turn(s, 1);
+    expect(s.echoes).toEqual([]);
+  });
+
+  it('catch a robot that is still rolling when the beam comes over it', () => {
+    const s = room();
+    s.command(0, { type: 'sweep', turns: 2, rolling: [0] });
+    expect(s.state.lost).toBe('radar');
+    expect(destroyed(s.board, s.state)).toEqual([0]);
+    expect(s.sounds).not.toContain('eko');
   });
 
   it('go round, and ping once a turn', () => {
