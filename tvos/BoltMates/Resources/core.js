@@ -150,17 +150,13 @@ var BoltMates = (function(exports) {
 			}];
 		});
 	}
-	/** The squares the cameras watch: a strip three wide, but only one next to the lens. */
+	/** The squares the cameras watch: a strip three wide, from the row next to the lens. */
 	function cameraSight(board, state) {
 		return cameraViews(board, state).flatMap((view) => [
 			0,
 			-1,
 			1
-		].flatMap((offset) => {
-			const from = offset === 0 ? 1 : 2;
-			const count = Math.max(0, view.lanes[offset + 1] - from + 1);
-			return Array.from({ length: count }, (_, i) => step(step(view, view.dir, from + i), CLOCKWISE[view.dir], offset));
-		}));
+		].flatMap((offset) => Array.from({ length: view.lanes[offset + 1] }, (_, i) => step(step(view, view.dir, i + 1), CLOCKWISE[view.dir], offset))));
 	}
 	/** Does any camera see a robot? Nobody is seen down in a tunnel. */
 	function alarmed(board, state) {
