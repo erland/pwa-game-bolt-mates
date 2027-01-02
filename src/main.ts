@@ -1,7 +1,7 @@
 import './style.css';
 import { HOLD_MS } from './input/repeater';
 import { play, setSoundEnabled, stop, unlockAudio } from './audio';
-import { apply, beltTime, BLINK_WARN_MS, blinkTime, canUse, CRACK_MS, crackingRobot, DELTA } from './core/rules';
+import { beltTime, BLINK_WARN_MS, blinkTime, canUse, CRACK_MS, crackingRobot, DELTA } from './core/rules';
 import { Session } from './core/session';
 import { howToPlay, Tutor, type Device } from './core/tutorial';
 import type { Dir, Pos, Robot } from './core/types';
@@ -77,7 +77,8 @@ function stopDriving(robot?: number): void {
 
 /**
  * Drives straight ahead, along the longer way to the square, until level with it or stopped by
- * something. Boxes are pushed as with any other move, but it never drives anyone to destruction.
+ * something. Boxes are pushed and fire and lasers destroy, as with any other move: the player has
+ * to look out for them.
  */
 function driveTo(robot: number, goal: Pos): void {
   stopDriving(robot);
@@ -90,7 +91,7 @@ function driveTo(robot: number, goal: Pos): void {
   const step = () => {
     if (session !== attempt || menuOpen()) return;
     const before = session.state.robots[robot];
-    if (left(before) <= 0 || apply(session.board, session.state, robot, { type: 'move', dir }).lost) return;
+    if (left(before) <= 0 || session.state.lost) return;
     session.command(robot, { type: 'move', dir });
     session.sounds.forEach((name) => play(name));
     afterInput();

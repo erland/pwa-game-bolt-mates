@@ -74,7 +74,7 @@ Spelkärnan skrivs **en gång**, i TypeScript, och delas:
   i JavaScriptCore. Swift innehåller inga spelregler; bara grafik, menyer och inmatning.
 
 ```
-src/core/     spellogik utan webbkod: typer, banläsning, regler, lösare
+src/core/     spellogik utan webbkod: typer, banläsning, regler, lösare, ljudval, tips
 src/levels/   en JSON-fil per bana + index.ts (ordningen)
 src/native/   bryggan mot tvOS: kommandon in, en ritbar bild (JSON) ut
 src/render/   ritar tillståndet på canvas (webben)
@@ -93,7 +93,8 @@ tests/        tester för regler, banor, ljud, grafik, bryggan och core.js
 `tvos/BoltMates/Resources/core.js`. Filen är incheckad, så Xcode behöver inte Node.
 **Bygg om och checka in den när `src/core`, `src/levels` eller `src/native` ändras** –
 GitHub Actions stoppar annars. En ny eller ändrad bana behöver också en lösning i
-`tvos/BoltMatesTests/solutions.json` (en rad per bana: robot och `u`/`d`/`l`/`r`/`a`).
+`tvos/BoltMatesTests/solutions.json` (en rad per bana; varje drag är robot och `u`, `d`, `l`, `r`, `a` (Använd), `w` (blinkande lasrar
+slår om) eller `t` (rullbanden går ett steg)).
 
 Kärnan får inte använda webb- eller Node-API:er; JavaScriptCore har bara själva språket.
 
@@ -117,12 +118,14 @@ När `Module` får nya värden eller en ny sorts ruta införs: uppdatera `bridge
 
 Webben och tvOS har samma flöde:
 
-- **Startskärm:** Spela (eller Fortsätt och Nytt spel), Välj bana, antal spelare (när det går att välja), Ljud.
-- **Pausmeny:** Fortsätt, Välj bana, antal spelare, Ljud, Till startskärmen (på tvOS även Börja om,
-  eftersom fjärrkontrollen saknar egen knapp för det).
+- **Startskärm:** Spela (eller Fortsätt och Nytt spel), Välj bana, antal spelare (när det går att välja),
+  Ljud, Så spelar man.
+- **Pausmeny:** Fortsätt, Välj bana, Så spelar man, antal spelare, Ljud, Till startskärmen (på tvOS även
+  Börja om, eftersom fjärrkontrollen saknar egen knapp för det).
+- **Så spelar man:** reglerna i korthet, och Visa tipsen igen.
 - På pekskärm har webbens startskärm och pausmeny även **Skärmknappar**.
 - **Förstörd robot:** vad som hände, och Börja om.
-- **Banan klar:** Nästa bana eller spela igen.
+- **Banan klar:** efter robotarnas firande, Nästa bana eller spela igen.
 - **Slutskärm** efter sista banan. Därefter börjar spelet om från bana 1.
 
 ## Regler (nuvarande tolkning)
@@ -170,12 +173,14 @@ Webben och tvOS har samma flöde:
 - **Lykta** och **dolt golv** (`?`): dolt golv finns bara medan en lykta lyser på det eller något
   står på det; annars är det en grop. Lyktan lyser rakt fram till vägg, stängd dörr eller låda.
 - **Isstråle:** Använd fryser de tre rutorna rakt fram: golv blir is, gropar blir broar av is och
-  eld slocknar. Strålen stoppas av väggar, lådor och robotar. Isen ligger kvar tills man börjar om.
+  eld slocknar. Strålen stoppas av lådor, robotar och allt annat än golv, grop, sprucket golv, eld och
+  dolt golv, till exempel väggar, knappar och dörrar. Isen ligger kvar tills man börjar om.
 - **Krympmaskin** (`m`): varje gång en robot går dit byter den storlek. En liten robot kommer genom
   smala gångar (`:`) och bräcker inte sprucket golv, men kan inte knuffa eller använda sin modul.
 - **Teleport** (`o`, två stycken): **Använd** på plattan skickar roboten till den andra, och
   **Använd** vänd mot en platta skickar det som står på den (en låda, en cell eller kollegan). Den
-  andra plattan måste vara ledig. Även en liten robot kan använda den.
+  andra plattan måste vara ledig. Även en liten robot kan använda den. En buren kollega följer med,
+  och teleporten går före modulen.
 - **Sprucket golv** (`x`): rasar till en grop när en stor robot, en låda eller en cell lämnar det.
   Följer en robot direkt efter en skjuten låda håller golvet tills roboten lämnar det. En stor robot
   som står still på sprickan har 1,5 sekunder på sig, sedan rasar golvet och banan får börjas om.

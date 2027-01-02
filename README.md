@@ -26,7 +26,7 @@ teleporten skickar **Använd** dig, och vänd mot den det som står där.
 
 Ett svep som börjar på en robot kör just den, och väljer den om man spelar ensam. Ett svep någon
 annanstans kör den valda. Ett tryck en bit bort kör den valda roboten rakt fram dit, längs den längsta
-riktningen, tills något stoppar. Den knuffar lådor på vägen men kör aldrig in i eld eller laser.
+riktningen, tills något stoppar. Den knuffar lådor på vägen och kör rakt in i eld och laser, så se upp.
 Med två spelare kan man också svepa från eller trycka på en robot för att styra just den, och ett
 tryck en bit bort kör den som står i samma rad eller kolumn.
 Styrkors och knappar på skärmen är dolda, men kan slås på i menyn (**Skärmknappar**).
@@ -65,8 +65,9 @@ Välj din Apple TV som mål högst upp i Xcode och tryck **⌘R**. **⌘U** kör
 En simulator går också bra för att se grafiken, men prova styrningen på en riktig Apple TV.
 
 Hackar något? Lägg till `-timing YES` under **Product → Scheme → Edit Scheme → Run → Arguments**,
-så visar ett Debug-bygge den längsta bildrutan och det långsammaste steget den senaste sekunden.
-Vid 60 Hz ska en bildruta ta 17 ms.
+så visar ett Debug-bygge mätvärden för den senaste sekunden: längsta bildrutan (17 ms vid 60 Hz, 20 ms
+vid 50 Hz), långsammaste steget, längsta stoppet mellan två rörelser, tiden mellan stegen och vilket
+styrdon som användes.
 
 Med ett gratis Apple-ID slutar appen att starta efter sju dagar; kör den från Xcode igen.
 Med ett betalt utvecklarkonto håller den ett år.
