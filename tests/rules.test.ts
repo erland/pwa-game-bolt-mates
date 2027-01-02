@@ -513,10 +513,10 @@ describe('cameras', () => {
     expect(doorOpen(s)).toBe(false);
   });
 
-  it('see a strip that is one square wide next to the lens and three further off', () => {
+  it('see a strip three wide, from the row next to the lens', () => {
     const s = room(rows);
     const at = (y: number) => cameraSight(s.board, s.state).filter((p) => p.y === y).map((p) => p.x).sort();
-    expect(at(1)).toEqual([2]);
+    expect(at(1)).toEqual([1, 2, 3]);
     expect(at(2)).toEqual([1, 2, 3]);
   });
 

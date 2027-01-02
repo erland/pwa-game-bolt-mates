@@ -182,7 +182,7 @@ Webben och tvOS har samma flöde:
   eld slocknar. Strålen stoppas av lådor, robotar och allt annat än golv, grop, sprucket golv, eld och
   dolt golv, till exempel väggar, knappar och dörrar. Isen ligger kvar tills man börjar om.
 - **Kamera** (`7` `8` `9` `0` åt höger, vänster, ner, upp): en stolpe som tittar fyra rutor framåt, tre
-  rutor i bredd men bara en närmast linsen. Så länge den ser en robot är dörr C stängd (en dörr med
+  rutor i bredd, även de två snett framför linsen. Så länge den ser en robot är dörr C stängd (en dörr med
   någon i sig stängs ändå inte). Väggar, stängda dörrar, lådor och celler skymmer, men inte
   glaslådor, och en låda mot linsen gör kameran blind. Synfältet ritas som en kon från linsen, avskuren
   i varje rad där något står i vägen. Ingen syns nere i en tunnel. Med `turns` i
