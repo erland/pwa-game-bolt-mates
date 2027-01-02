@@ -4,7 +4,7 @@
  *
  * Built to tvos/BoltMates/Resources/core.js with `npm run build:core`.
  */
-import { beltsRun, beltTime, BLINK_WARN_MS, blinkTime, CRACK_MS, crackingRobot, destroyed, isBelow, isDoorOpen, isExitOpen, isPressed, kindAt, laserBeams, lanternLight, magnetTarget, tileAt } from '../core/rules';
+import { alarmed, cameraDir, cameraSight, beltsRun, beltTime, BLINK_WARN_MS, blinkTime, CRACK_MS, crackingRobot, destroyed, isBelow, isDoorOpen, isExitOpen, isPressed, kindAt, laserBeams, lanternLight, magnetTarget, tileAt } from '../core/rules';
 import { Session } from '../core/session';
 import { howToPlay, Tutor, type Device } from '../core/tutorial';
 import type { Dir } from '../core/types';
@@ -39,6 +39,7 @@ function view(): string {
       if (tile.kind === 'bench') return { kind: tile.kind, module: state.benches.find((b) => b.x === p.x && b.y === p.y)?.module };
       if (tile.kind === 'exit') return { ...tile, active: isExitOpen(board, state) };
       if (tile.kind === 'emitter') return { kind: tile.kind, dir: tile.dir, blinking: tile.blinking };
+      if (tile.kind === 'camera') return { kind: tile.kind, dir: cameraDir(board, state, tile.dir), active: alarmed(board, state) };
       if (tile.kind === 'sensor') return { kind: tile.kind, robot: tile.robot };
       // A smothered fire is floor and a broken floor is a pit.
       return { kind };
@@ -50,6 +51,8 @@ function view(): string {
     boxes: state.boxes,
     beams: laserBeams(board, state).filter((b) => tileAt(board, b).kind !== 'receiver'),
     light: lanternLight(board, state),
+    sight: cameraSight(board, state),
+    alarm: alarmed(board, state),
     beltTime: beltTime(board, state) / 1000,
     lit: state.lit,
     blinkTime: blinkTime(board, state) / 1000,

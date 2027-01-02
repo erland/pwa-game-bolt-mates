@@ -107,6 +107,7 @@ const TIPS: Tip[] = [
   read('blink', (c) => c.board.tiles.some((t) => t.kind === 'emitter' && t.blinking), 'Den blinkande lasern går i takt. Passera medan den är släckt.'),
   read('shrinker', has('shrinker'), 'Krympmaskinen gör roboten liten, så att den kommer genom smala gångar.'),
   read('elevator', has('elevator'), 'Hissen åker ner till tunneln medan någon står på dess knapp.'),
+  read('camera', has('camera'), 'Så länge kameran ser en robot är dörr C stängd. En låda skymmer sikten.'),
   read('belt', has('belt'), 'Rullbandet flyttar allt som står på det.'),
   read('lantern', (c) => c.state.robots.some((r) => r.module === 'lantern'), 'Lyktan visar dolda golv rakt framför roboten.'),
 ];

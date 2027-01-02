@@ -51,6 +51,9 @@ med tidigare. Än finns inga världar i spelet, bara banorna nedan i en följd.
 | 15 | Rullbandet | bandet hämtar cellen där ingen kommer åt den | klar |
 | 16 | Lyktan | lys upp golvet åt kollegan | klar |
 | 17 | Isstrålen | frys en bro och skicka cellen över den | klar |
+| 18 | Kameran | skymma kameran med en låda | klar |
+| 19 | Vakten | den ena vrider kameran medan den andra smyger förbi | klar |
+| 20 | Skottet | skjut en låda genom röret så att den skymmer sikten | klar |
 
 ### Ledtexter
 
@@ -175,6 +178,12 @@ Webben och tvOS har samma flöde:
 - **Isstråle:** Använd fryser de tre rutorna rakt fram: golv blir is, gropar blir broar av is och
   eld slocknar. Strålen stoppas av lådor, robotar och allt annat än golv, grop, sprucket golv, eld och
   dolt golv, till exempel väggar, knappar och dörrar. Isen ligger kvar tills man börjar om.
+- **Kamera** (`7` `8` `9` `0` åt höger, vänster, ner, upp): en stolpe som tittar fyra rutor framåt, tre
+  rutor i bredd men bara en närmast linsen. Så länge den ser en robot är dörr C stängd (en dörr med
+  någon i sig stängs ändå inte). Väggar, stängda dörrar, lådor och celler skymmer, men inte
+  glaslådor, och en låda mot linsen gör kameran blind. Ingen syns nere i en tunnel. Med `turns` i
+  banfilen vrids alla kameror ett kvarts varv medsols medan den knappen hålls ned. På banor med
+  kamera används bokstaven C inte till något annat.
 - **Krympmaskin** (`m`): varje gång en robot går dit byter den storlek. En liten robot kommer genom
   smala gångar (`:`) och bräcker inte sprucket golv, men kan inte knuffa eller använda sin modul.
 - **Teleport** (`o`, två stycken): **Använd** på plattan skickar roboten till den andra, och
@@ -223,6 +232,7 @@ Alla steg (banfil, ordning, lösning, tester, CI och bantabellen) står i
 'm' krympmaskin   ':' smal gång   'o' teleport (två stycken)
 '>' '<' 'v' 'n' laser åt det hållet   '3' '4' platta för robot 1 eller 2
 '}' '{' 'W' 'M' blinkande laser åt höger, vänster, ner eller upp
+'7' '8' '9' '0' kamera åt höger, vänster, ner eller upp
 ```
 
 `npm test` visar att banan går att lösa. `solve(board, state, allow)` kan förbjuda vissa drag

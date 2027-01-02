@@ -31,6 +31,9 @@ struct GameView: Decodable {
     /// How long the floor holds, in seconds.
     let crackTime: Double
     let solved: Bool
+    /// The squares that cameras watch, and whether they see a robot there.
+    let sight: [GridPoint]
+    let alarm: Bool
     /// What the latest command sounded like: names of files in Sound/.
     let sounds: [String]
 }
@@ -55,7 +58,7 @@ struct Tile: Decodable {
 
     enum Kind: String, Decodable {
         case void, wall, floor, pit, exit, socket, tube, hurdle, bench, button, door
-        case elevator, tunnel, belt, receiver, hidden
+        case elevator, tunnel, belt, receiver, hidden, camera
         case fire, ice, crack, vent, shrinker, teleport, emitter, sensor
     }
 }

@@ -15,5 +15,8 @@
   "0u 0u 1l 1l 1u 1r 1r 1a 1u 1r 1r 0u 1r 1r 1r 0d 0r 0r 0r 0r 0r 0r 1r 1u 0r 0r 0d 0r 0r 1r 1r",
   "0r 0r 0r 0r 0r 0r 0d 0u 0l 0l 0l 0t 0t 0t 0t 0d 0l 0d 1d 1r 1r 1r 0d 1l 1r 0d",
   "0d 1r 0d 0r 1r 1r 1r 1r 0u 0u 0r 0r 0r 0r 0r 0r 0r 0r 1r 1r 1r",
-  "0d 0r 0r 0d 0r 0a 0r 0r 1r 1r 1r 1u 1u 1r 1r"
+  "0d 0r 0r 0d 0r 0a 0r 0r 1r 1r 1r 1u 1u 1r 1r",
+  "0d 0r 0r 0r 0r 1r 1r 1r 1r 1r 1u 1r 0r 1r 0r 1d 0r 0u 0r 0r 1r 1r",
+  "0d 0r 0r 0r 0r 0r 1r 1r 0r 0r 0u 1u 1r 1r 1r 1r 0r 0r 1r 1d 1r 1r",
+  "0u 0u 0r 0a 0l 0d 0d 0r 1r 0r 1u 0r 0r 0r 1r 1r 1r 0u 1r 0r 1d 0r 0u 0r 0r 1r 1r"
 ]

@@ -1,0 +1,15 @@
+{
+  "id": "19",
+  "name": "Vakten",
+  "hint": "Knapp A vrider kameran. Den ena får hålla den medan den andra smyger förbi.",
+  "modules": ["none", "none"],
+  "turns": "a",
+  "rows": [
+    "############",
+    "######9#####",
+    "#1.....#a.5#",
+    "#......C...#",
+    "#2.a...#..6#",
+    "############"
+  ]
+}

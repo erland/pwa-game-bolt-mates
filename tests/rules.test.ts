@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BLINK_OFF_MS, BLINK_ON_MS, blinkTime, crackingRobot, destroyed, isBelow, isExitOpen, isPressed, kindAt, laserBeams } from '../src/core/rules';
+import { BLINK_OFF_MS, BLINK_ON_MS, blinkTime, crackingRobot, destroyed, isBelow, isExitOpen, isPressed, kindAt, laserBeams, cameraSight, isDoorOpen } from '../src/core/rules';
 import { Session } from '../src/core/session';
 import type { LevelData, Module } from '../src/core/types';
 
@@ -493,5 +493,49 @@ describe('the exits', () => {
     right_way.command(0, right);
     right_way.command(1, right);
     expect(right_way.solved).toBe(true);
+  });
+});
+
+describe('cameras', () => {
+  // A camera in the top wall looks down at the square in front of door C.
+  const room = (rows: string[], turns?: string) => {
+    const data = { ...level(rows), turns };
+    return new Session(data);
+  };
+  const doorOpen = (s: Session) => isDoorOpen(s.board, s.state, { x: 5, y: 3 });
+  const rows = ['##9####', '#.....#', '#.....#', '#...1C#', '#....2#', '#######'];
+
+  it('shut door C while they see a robot', () => {
+    const s = room(rows);
+    expect(doorOpen(s)).toBe(true);
+    s.command(0, { type: 'move', dir: 'left' });
+    expect(s.sounds).toContain('larm');
+    expect(doorOpen(s)).toBe(false);
+  });
+
+  it('see a strip that is one square wide next to the lens and three further off', () => {
+    const s = room(rows);
+    const at = (y: number) => cameraSight(s.board, s.state).filter((p) => p.y === y).map((p) => p.x).sort();
+    expect(at(1)).toEqual([2]);
+    expect(at(2)).toEqual([1, 2, 3]);
+  });
+
+  it('are blinded by a crate against the lens, but not by a glass one', () => {
+    const blind = room(['##9####', '#.$...#', '#.....#', '#1..C.#', '#2....#', '#######']);
+    expect(cameraSight(blind.board, blind.state)).toEqual([]);
+    const glass = room(['##9####', '#.G...#', '#.....#', '#1..C.#', '#2....#', '#######']);
+    expect(cameraSight(glass.board, glass.state).length).toBeGreaterThan(0);
+  });
+
+  it('turn a quarter while their button is held', () => {
+    const s = room(['##9####', '#.....#', '#.....#', '#1..C.#', '#2a...#', '#######'], 'a');
+    const before = cameraSight(s.board, s.state);
+    s.command(1, right);
+    expect(cameraSight(s.board, s.state)).not.toEqual(before);
+    expect(cameraSight(s.board, s.state).every((p) => p.x < 2)).toBe(true);
+  });
+
+  it('keep the letter c for themselves', () => {
+    expect(() => room(['##9####', '#1c2..#', '#######'])).toThrow();
   });
 });
