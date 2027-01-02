@@ -1,4 +1,4 @@
-import { apply, isSolved } from './rules';
+import { apply, isSolved, RADAR_STRIDE } from './rules';
 import type { Board, Command, Dir, State } from './types';
 
 export interface Step {
@@ -7,7 +7,7 @@ export interface Step {
 }
 
 const DIRS: Dir[] = ['up', 'down', 'left', 'right'];
-const COMMANDS: Command[] = [...DIRS.map((dir): Command => ({ type: 'move', dir })), { type: 'action' }, { type: 'wait' }, { type: 'tick' }, { type: 'sweep' }];
+const COMMANDS: Command[] = [...DIRS.map((dir): Command => ({ type: 'move', dir })), { type: 'action' }, { type: 'wait' }, { type: 'tick' }, { type: 'sweep', turns: RADAR_STRIDE }];
 
 const key = (s: State): string =>
   s.robots.map((r) => `${r.x},${r.y},${r.dir},${r.module},${r.carried},${r.small}`).join(';') +

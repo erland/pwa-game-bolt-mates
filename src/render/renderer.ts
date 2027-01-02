@@ -350,14 +350,15 @@ export class Renderer {
     // Red and blinking once it has seen someone.
     const watched = alarm ? `rgba(255, 60, 50, ${Math.floor(now / 110) % 2 ? 0.5 : 0.25})` : 'rgba(110, 255, 150, 0.32)';
     for (const p of under) this.rect(p.x * s + 1, p.y * s + 1, s - 2, s - 2, watched);
-    if (!alarm && progress > 0.4) {
-      for (const p of radarSight(board, (sweep + 1) % RADAR_STEPS)) {
+    if (!alarm) {
+      // A faint hint of where the beam will be a third of a second from now.
+      for (const p of radarSight(board, (sweep + 3) % RADAR_STEPS)) {
         if (!under.some((q) => q.x === p.x && q.y === p.y)) this.rect(p.x * s + 1, p.y * s + 1, s - 2, s - 2, 'rgba(110, 255, 150, 0.12)');
       }
     }
-    // It jumps with the squares, so that what it covers is always what is lit. Canvas angles start to
-    // the right, not straight up.
-    const middle = sweep * RADAR_TURN + RADAR_BEAM / 2 - 90;
+    // It glides on between the turns, never more than half a turn from the lit squares. Canvas angles
+    // start to the right, not straight up.
+    const middle = sweep * RADAR_TURN + RADAR_BEAM / 2 + (alarm ? 0 : (progress - 0.5) * RADAR_TURN) - 90;
     const [from, to] = [((middle - RADAR_BEAM / 2) * Math.PI) / 180, ((middle + RADAR_BEAM / 2) * Math.PI) / 180];
     const reach = s * (RADAR_RANGE + 0.5);
     for (const at of radarPosts(board)) {

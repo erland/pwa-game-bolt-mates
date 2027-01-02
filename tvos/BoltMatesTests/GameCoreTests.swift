@@ -25,7 +25,7 @@ final class GameCoreTests: XCTestCase {
                 } else if step.last == "t" {
                     view = core.tick()
                 } else if step.last == "s" {
-                    view = core.sweep()
+                    view = core.sweep(turns: 3)
                 } else {
                     view = core.use(robot: robot)
                 }
@@ -48,7 +48,7 @@ final class GameCoreTests: XCTestCase {
                 let robot = step.first!.wholeNumberValue!
                 let view = step.last == "w" ? core.blink()
                     : step.last == "t" ? core.tick()
-                    : step.last == "s" ? core.sweep()
+                    : step.last == "s" ? core.sweep(turns: 3)
                     : moves[step.last!].map { core.move(robot: robot, $0) } ?? core.use(robot: robot)
                 board.show(view, active: [robot], fitting: size)
                 for name in view.sounds {

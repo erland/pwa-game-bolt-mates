@@ -100,7 +100,7 @@ tests/        tester för regler, banor, ljud, grafik, bryggan och core.js
 **Bygg om och checka in den när `src/core`, `src/levels` eller `src/native` ändras** –
 GitHub Actions stoppar annars. En ny eller ändrad bana behöver också en lösning i
 `tvos/BoltMatesTests/solutions.json` (en rad per bana; varje drag är robot och `u`, `d`, `l`, `r`, `a` (Använd), `w` (blinkande lasrar
-slår om), `t` (rullbanden går ett steg) eller `s` (radarn flyttar sig)).
+slår om), `t` (rullbanden går ett steg) eller `s` (radarns stråle vrider sig 30°)).
 
 Kärnan får inte använda webb- eller Node-API:er; JavaScriptCore har bara själva språket.
 
@@ -188,7 +188,7 @@ Webben och tvOS har samma flöde:
   banfilen vrids alla kameror ett kvarts varv medsols medan den knappen hålls ned. På banor med
   kamera används bokstaven C inte till något annat.
 - **Radar** (`@`): en stolpe som vaktar rutorna högst tre steg bort med en 60° bred stråle. Strålen går
-  medsols, 30° var 0,3 sekund (ett varv på 3,6 sekunder), och en ruta vaktas när dess mitt ligger under
+  medsols, 10° var 0,1 sekund (ett varv på 3,6 sekunder), och en ruta vaktas när dess mitt ligger under
   den; de rutor som står på tur skymtar. En robot som rör sig från, till eller mellan vaktade rutor
   upptäcks: rutorna blir röda, en stråle pekar ut roboten, och banan
   börjas om. Att vända sig är ingen rörelse.

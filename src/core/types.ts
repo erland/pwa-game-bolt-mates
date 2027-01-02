@@ -121,4 +121,4 @@ export interface LevelData {
 export type Command =
   /** What a press does: turns a robot that faces elsewhere, and otherwise moves it. */
   | { type: 'steer'; dir: Dir }
-  | { type: 'move'; dir: Dir } | { type: 'action' } | { type: 'wait' } | { type: 'tick' } | { type: 'sweep' };
+  | { type: 'move'; dir: Dir } | { type: 'action' } | { type: 'wait' } | { type: 'tick' } | { type: 'sweep'; turns?: number };
