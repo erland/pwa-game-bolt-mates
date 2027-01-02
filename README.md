@@ -65,8 +65,9 @@ Välj din Apple TV som mål högst upp i Xcode och tryck **⌘R**. **⌘U** kör
 En simulator går också bra för att se grafiken, men prova styrningen på en riktig Apple TV.
 
 Hackar något? Lägg till `-timing YES` under **Product → Scheme → Edit Scheme → Run → Arguments**,
-så visar ett Debug-bygge den längsta bildrutan och det långsammaste steget den senaste sekunden.
-Vid 60 Hz ska en bildruta ta 17 ms.
+så visar ett Debug-bygge mätvärden för den senaste sekunden: längsta bildrutan (17 ms vid 60 Hz, 20 ms
+vid 50 Hz), långsammaste steget, längsta stoppet mellan två rörelser, tiden mellan stegen och vilket
+styrdon som användes.
 
 Med ett gratis Apple-ID slutar appen att starta efter sju dagar; kör den från Xcode igen.
 Med ett betalt utvecklarkonto håller den ett år.
