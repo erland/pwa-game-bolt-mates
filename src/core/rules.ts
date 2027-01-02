@@ -39,6 +39,7 @@ function isHeld(board: Board, state: State, id: string): boolean {
 
 /** A button counts as pressed when held, or when laser light reaches its receiver. */
 export function isPressed(board: Board, state: State, id: string): boolean {
+  if (id === 'c' && board.tiles.some((t) => t.kind === 'camera')) return !alarmed(board, state);
   if (isHeld(board, state, id)) return true;
   if (!board.tiles.some((t) => t.kind === 'receiver' && t.id === id)) return false;
   return laserBeams(board, state).some((b) => {
@@ -87,13 +88,59 @@ export function lanternLight(board: Board, state: State): Pos[] {
     for (let d = 1; ; d++) {
       const p = step(robot, robot.dir, d);
       const t = tileAt(board, p);
-      if (t.kind === 'wall' || t.kind === 'void' || t.kind === 'emitter' || t.kind === 'receiver') break;
+      if (t.kind === 'wall' || t.kind === 'void' || t.kind === 'emitter' || t.kind === 'receiver' || t.kind === 'camera') break;
       if (t.kind === 'door' && !isHeld(board, state, t.id) && !occupied(state, p)) break;
       lit.push(p);
       if (boxAt(state, p) >= 0) break;
     }
   });
   return lit;
+}
+
+const CLOCKWISE: Record<Dir, Dir> = { up: 'right', right: 'down', down: 'left', left: 'up' };
+
+/** Which way a camera looks right now. */
+export function cameraDir(board: Board, state: State, dir: Dir): Dir {
+  return board.cameraButton && isHeld(board, state, board.cameraButton) ? CLOCKWISE[dir] : dir;
+}
+
+/** How many squares ahead a camera sees. */
+export const CAMERA_RANGE = 4;
+
+/**
+ * The squares the cameras watch: a strip three wide, but only one next to the lens. Walls, closed
+ * doors and solid crates hide what is behind them, and a crate against the lens blinds the camera.
+ */
+export function cameraSight(board: Board, state: State): Pos[] {
+  const seen: Pos[] = [];
+  const hides = (p: Pos): boolean => {
+    const t = tileAt(board, p);
+    if (['wall', 'void', 'emitter', 'receiver', 'camera', 'tunnel'].includes(t.kind)) return true;
+    if (t.kind === 'door' && !isHeld(board, state, t.id) && !occupied(state, p)) return true;
+    const box = boxAt(state, p);
+    return box >= 0 && !state.boxes[box].glass;
+  };
+  board.tiles.forEach((tile, i) => {
+    if (tile.kind !== 'camera') return;
+    const at = { x: i % board.width, y: Math.floor(i / board.width) };
+    const dir = cameraDir(board, state, tile.dir);
+    if (hides(step(at, dir))) return;
+    const side = CLOCKWISE[dir];
+    for (const offset of [0, -1, 1]) {
+      for (let d = 1; d <= CAMERA_RANGE; d++) {
+        const p = step(step(at, dir, d), side, offset);
+        if (hides(p)) break;
+        if (offset === 0 || d > 1) seen.push(p);
+      }
+    }
+  });
+  return seen;
+}
+
+/** Does any camera see a robot? Nobody is seen down in a tunnel. */
+export function alarmed(board: Board, state: State): boolean {
+  const sight = cameraSight(board, state);
+  return state.robots.some((r) => !isBelow(board, state, r) && sight.some((p) => same(p, r)));
 }
 
 const GROUND = new Set<Tile['kind']>([
@@ -423,7 +470,7 @@ function trace(board: Board, state: State, on: (blinking: boolean) => boolean): 
     for (;;) {
       const raw = tileAt(board, p);
       const box = boxAt(state, p);
-      if (raw.kind === 'wall' || raw.kind === 'void' || raw.kind === 'emitter' || raw.kind === 'tunnel') return;
+      if (raw.kind === 'wall' || raw.kind === 'void' || raw.kind === 'emitter' || raw.kind === 'camera' || raw.kind === 'tunnel') return;
       if (raw.kind === 'receiver') {
         beams.push({ ...p, horizontal: flat(dir) });
         return;

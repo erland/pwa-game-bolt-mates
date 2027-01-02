@@ -1,0 +1,14 @@
+{
+  "id": "20",
+  "name": "Skottet",
+  "hint": "Kolven kan skjuta en låda dit ingen kommer åt.",
+  "modules": ["piston", "none"],
+  "rows": [
+    "############",
+    "#####9######",
+    "#.$==..#..5#",
+    "#.##...C...#",
+    "#1.2...#..6#",
+    "############"
+  ]
+}

@@ -13,6 +13,11 @@ final class BoardNode: SKNode {
     var pace = Repeater.step
     private let lightLayer = SKNode()
     private var lightNodes: [Int: SKSpriteNode] = [:]
+    /// What the cameras see.
+    private let sightLayer = SKNode()
+    private var shownSight = ""
+    /// The angle each camera was drawn at, so that it can be seen turning.
+    private var lenses: [Int: CGFloat] = [:]
     private var tileNodes: [Int: (key: String, node: SKNode)] = [:]
     private var doorNodes: [Int: DoorNode] = [:]
     private var robotNodes: [RobotNode] = []
@@ -33,6 +38,8 @@ final class BoardNode: SKNode {
         addChild(comingLayer)
         lightLayer.zPosition = 0.8
         addChild(lightLayer)
+        sightLayer.zPosition = 0.9
+        addChild(sightLayer)
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -54,6 +61,9 @@ final class BoardNode: SKNode {
             lightLayer.removeAllChildren()
             lightNodes = [:]
             shownLasers = ""
+            sightLayer.removeAllChildren()
+            shownSight = ""
+            lenses = [:]
             (robotNodes + Array(boxNodes.values)).forEach { $0.removeFromParent() }
             robotNodes = view.robots.indices.map { RobotNode(number: $0, side: side) }
             robotNodes.forEach(addChild)
@@ -83,6 +93,7 @@ final class BoardNode: SKNode {
 
         drawTiles(view)
         drawLight(view)
+        drawSight(view)
         drawBeams(view, active: active)
         drawLasers(view)
 
@@ -344,7 +355,7 @@ final class BoardNode: SKNode {
             let above = kind(view, x, y - 1)
             // Doors and elevators animate, so they are kept and told what to do.
             let isDoor = tile.kind == .door || tile.kind == .elevator
-            let key = "\(tile.kind)|\(tile.frozen ?? false)|\(isDoor ? false : tile.active ?? false)|\(tile.module ?? "")|\(tile.kind == .pit && above == .pit)"
+            let key = "\(tile.kind)|\(tile.frozen ?? false)|\(isDoor ? false : tile.active ?? false)|\(tile.module ?? "")|\(tile.kind == .camera ? tile.dir?.rawValue ?? "" : "")|\(tile.kind == .pit && above == .pit)"
             if tileNodes[i]?.key != key {
                 tileNodes[i]?.node.removeFromParent()
                 let node = SKNode()
@@ -399,6 +410,16 @@ final class BoardNode: SKNode {
             add(frost("ice", new: tile.frozen == true), to: node, z: 0.1)
         case .belt:
             add(belt(tile), to: node, z: 0.1)
+        case .camera:
+            let camera = Art.sprite(active ? "camera-alert" : "camera", size: s)
+            let index = y * view.width + x
+            if let delta = tile.dir?.delta {
+                let aim = atan2(CGFloat(-delta.y), CGFloat(delta.x))
+                camera.zRotation = lenses[index] ?? aim
+                camera.run(.rotate(toAngle: aim, duration: 0.3, shortestUnitArc: true))
+                lenses[index] = aim
+            }
+            add(camera, to: node, z: 0.1)
         case .receiver:
             add(Art.sprite("receiver-\(id)\(active ? "-lit" : "")", size: s), to: node, z: 0.1)
         case .crack:
@@ -609,6 +630,25 @@ final class BoardNode: SKNode {
                 node.run(.repeatForever(.sequence([.fadeAlpha(to: 0.7, duration: 0.2), .fadeAlpha(to: 1, duration: 0.2)])))
                 laserLayer.addChild(node)
             }
+        }
+    }
+
+    /// The squares the cameras watch, red when they see a robot.
+    private func drawSight(_ view: GameView) {
+        let next = "\(view.index) \(side) \(view.alarm) \(view.sight.map { "\($0.x),\($0.y)" })"
+        guard next != shownSight else { return }
+        shownSight = next
+        sightLayer.removeAllChildren()
+        let color = view.alarm ? Palette.alarm : Palette.watched
+        let period = view.alarm ? 0.18 : 0.8
+        for point in view.sight {
+            let node = SKSpriteNode(color: color, size: CGSize(width: side - 2, height: side - 2))
+            node.position = self.point(point)
+            node.alpha = view.alarm ? 0.34 : 0.2
+            node.run(.repeatForever(.sequence([
+                .fadeAlpha(by: 0.08, duration: period), .fadeAlpha(by: -0.08, duration: period),
+            ])))
+            sightLayer.addChild(node)
         }
     }
 

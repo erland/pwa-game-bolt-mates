@@ -45,6 +45,7 @@ var BoltMates = (function(exports) {
 	}
 	/** A button counts as pressed when held, or when laser light reaches its receiver. */
 	function isPressed(board, state, id) {
+		if (id === "c" && board.tiles.some((t) => t.kind === "camera")) return !alarmed(board, state);
 		if (isHeld(board, state, id)) return true;
 		if (!board.tiles.some((t) => t.kind === "receiver" && t.id === id)) return false;
 		return laserBeams(board, state).some((b) => {
@@ -87,13 +88,69 @@ var BoltMates = (function(exports) {
 			for (let d = 1;; d++) {
 				const p = step(robot, robot.dir, d);
 				const t = tileAt(board, p);
-				if (t.kind === "wall" || t.kind === "void" || t.kind === "emitter" || t.kind === "receiver") break;
+				if (t.kind === "wall" || t.kind === "void" || t.kind === "emitter" || t.kind === "receiver" || t.kind === "camera") break;
 				if (t.kind === "door" && !isHeld(board, state, t.id) && !occupied(state, p)) break;
 				lit.push(p);
 				if (boxAt(state, p) >= 0) break;
 			}
 		});
 		return lit;
+	}
+	var CLOCKWISE = {
+		up: "right",
+		right: "down",
+		down: "left",
+		left: "up"
+	};
+	/** Which way a camera looks right now. */
+	function cameraDir(board, state, dir) {
+		return board.cameraButton && isHeld(board, state, board.cameraButton) ? CLOCKWISE[dir] : dir;
+	}
+	/**
+	* The squares the cameras watch: a strip three wide, but only one next to the lens. Walls, closed
+	* doors and solid crates hide what is behind them, and a crate against the lens blinds the camera.
+	*/
+	function cameraSight(board, state) {
+		const seen = [];
+		const hides = (p) => {
+			const t = tileAt(board, p);
+			if ([
+				"wall",
+				"void",
+				"emitter",
+				"receiver",
+				"camera",
+				"tunnel"
+			].includes(t.kind)) return true;
+			if (t.kind === "door" && !isHeld(board, state, t.id) && !occupied(state, p)) return true;
+			const box = boxAt(state, p);
+			return box >= 0 && !state.boxes[box].glass;
+		};
+		board.tiles.forEach((tile, i) => {
+			if (tile.kind !== "camera") return;
+			const at = {
+				x: i % board.width,
+				y: Math.floor(i / board.width)
+			};
+			const dir = cameraDir(board, state, tile.dir);
+			if (hides(step(at, dir))) return;
+			const side = CLOCKWISE[dir];
+			for (const offset of [
+				0,
+				-1,
+				1
+			]) for (let d = 1; d <= 4; d++) {
+				const p = step(step(at, dir, d), side, offset);
+				if (hides(p)) break;
+				if (offset === 0 || d > 1) seen.push(p);
+			}
+		});
+		return seen;
+	}
+	/** Does any camera see a robot? Nobody is seen down in a tunnel. */
+	function alarmed(board, state) {
+		const sight = cameraSight(board, state);
+		return state.robots.some((r) => !isBelow(board, state, r) && sight.some((p) => same(p, r)));
 	}
 	var GROUND = /* @__PURE__ */ new Set([
 		"floor",
@@ -499,7 +556,7 @@ var BoltMates = (function(exports) {
 			for (;;) {
 				const raw = tileAt(board, p);
 				const box = boxAt(state, p);
-				if (raw.kind === "wall" || raw.kind === "void" || raw.kind === "emitter" || raw.kind === "tunnel") return;
+				if (raw.kind === "wall" || raw.kind === "void" || raw.kind === "emitter" || raw.kind === "camera" || raw.kind === "tunnel") return;
 				if (raw.kind === "receiver") {
 					beams.push({
 						...p,
@@ -676,6 +733,7 @@ var BoltMates = (function(exports) {
 	*   '(' ')' '[' ']' conveyor belt moving left, right, up or down
 	*   '/' '\\' mirror on a crate   'Y' 'Z' light receiver acting as button a or b
 	*   '?' hidden floor, there only in lantern light
+	*   '7' '8' '9' '0' camera looking right, left, down or up; door C is shut while one sees a robot
 	*   'a'-'d' button         'A'-'D' door opened by the button with the same letter
 	*/
 	function parseLevel(data) {
@@ -804,6 +862,22 @@ var BoltMates = (function(exports) {
 				dir: "up",
 				blinking: true
 			};
+			else if (c === "7") tile = {
+				kind: "camera",
+				dir: "right"
+			};
+			else if (c === "8") tile = {
+				kind: "camera",
+				dir: "left"
+			};
+			else if (c === "9") tile = {
+				kind: "camera",
+				dir: "down"
+			};
+			else if (c === "0") tile = {
+				kind: "camera",
+				dir: "up"
+			};
 			else if (c === "3" || c === "4") tile = {
 				kind: "sensor",
 				robot: c === "3" ? 0 : 1
@@ -816,6 +890,7 @@ var BoltMates = (function(exports) {
 		if (count("socket") !== boxes.filter((b) => b.cell).length) throw new Error(`${data.id}: needs as many sockets '+' as power cells '%'`);
 		if (benches.length !== (data.benches?.length ?? 0)) throw new Error(`${data.id}: needs one module in 'benches' per workbench '&'`);
 		if (![0, 2].includes(count("teleport"))) throw new Error(`${data.id}: teleports 'o' come in pairs`);
+		if (count("camera") && tiles.some((t) => (t.kind === "button" || t.kind === "elevator" || t.kind === "receiver") && t.id === "c")) throw new Error(`${data.id}: with cameras, the letter c is theirs`);
 		return {
 			board: {
 				id: data.id,
@@ -824,7 +899,8 @@ var BoltMates = (function(exports) {
 				width,
 				height,
 				tiles,
-				beltButton: data.belts
+				beltButton: data.belts,
+				cameraButton: data.turns
 			},
 			state: {
 				robots: [{
@@ -903,6 +979,7 @@ var BoltMates = (function(exports) {
 		if (seated(after) > seated(before)) heard.add("uttag");
 		if (!isExitOpen(board, before) && isExitOpen(board, after)) heard.add("utgang");
 		if (!laserBeams(board, before).length && laserBeams(board, after).length) heard.add("laser");
+		if (!alarmed(board, before) && alarmed(board, after)) heard.add("larm");
 		if (after.lost) heard.add(DEATHS[after.lost]);
 		else if (after.broken.length > before.broken.length) heard.add("ras");
 		if (isSolved(board, after)) heard.add("klar");
@@ -1041,6 +1118,7 @@ var BoltMates = (function(exports) {
 		read("blink", (c) => c.board.tiles.some((t) => t.kind === "emitter" && t.blinking), "Den blinkande lasern går i takt. Passera medan den är släckt."),
 		read("shrinker", has("shrinker"), "Krympmaskinen gör roboten liten, så att den kommer genom smala gångar."),
 		read("elevator", has("elevator"), "Hissen åker ner till tunneln medan någon står på dess knapp."),
+		read("camera", has("camera"), "Så länge kameran ser en robot är dörr C stängd. En låda skymmer sikten."),
 		read("belt", has("belt"), "Rullbandet flyttar allt som står på det."),
 		read("lantern", (c) => c.state.robots.some((r) => r.module === "lantern"), "Lyktan visar dolda golv rakt framför roboten.")
 	];
@@ -1346,6 +1424,49 @@ var BoltMates = (function(exports) {
 				"#2%.~~~+5#",
 				"##########"
 			]
+		},
+		{
+			id: "18",
+			name: "Kameran",
+			hint: "Så länge kameran ser en robot är dörr C stängd. Lådor skymmer sikten.",
+			modules: ["none", "none"],
+			rows: [
+				"############",
+				"######9#####",
+				"#1.....#..5#",
+				"#...$..C...#",
+				"#2.....#..6#",
+				"############"
+			]
+		},
+		{
+			id: "19",
+			name: "Vakten",
+			hint: "Knapp A vrider kameran. Den ena får hålla den medan den andra smyger förbi.",
+			modules: ["none", "none"],
+			turns: "a",
+			rows: [
+				"############",
+				"######9#####",
+				"#1.....#a.5#",
+				"#......C...#",
+				"#2.a...#..6#",
+				"############"
+			]
+		},
+		{
+			id: "20",
+			name: "Skottet",
+			hint: "Kolven kan skjuta en låda dit ingen kommer åt.",
+			modules: ["piston", "none"],
+			rows: [
+				"############",
+				"#####9######",
+				"#.$==..#..5#",
+				"#.##...C...#",
+				"#1.2...#..6#",
+				"############"
+			]
 		}
 	];
 	// src/native/bridge.ts
@@ -1417,6 +1538,11 @@ var BoltMates = (function(exports) {
 					dir: tile.dir,
 					blinking: tile.blinking
 				};
+				if (tile.kind === "camera") return {
+					kind: tile.kind,
+					dir: cameraDir(board, state, tile.dir),
+					active: alarmed(board, state)
+				};
 				if (tile.kind === "sensor") return {
 					kind: tile.kind,
 					robot: tile.robot
@@ -1434,6 +1560,8 @@ var BoltMates = (function(exports) {
 			boxes: state.boxes,
 			beams: laserBeams(board, state).filter((b) => tileAt(board, b).kind !== "receiver"),
 			light: lanternLight(board, state),
+			sight: cameraSight(board, state),
+			alarm: alarmed(board, state),
 			beltTime: beltTime(board, state) / 1e3,
 			lit: state.lit,
 			blinkTime: blinkTime(board, state) / 1e3,

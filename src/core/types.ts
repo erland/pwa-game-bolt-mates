@@ -47,6 +47,8 @@ export type Tile =
   | { kind: 'receiver'; id: string }
   /** Floor that is only there while a lantern shines on it, or something stands on it. */
   | { kind: 'hidden' }
+  /** Watches the squares ahead of it. While any camera sees a robot, door C is shut. */
+  | { kind: 'camera'; dir: Dir }
   | { kind: 'door'; id: string };
 
 /** Static part of a level: never changes while playing. */
@@ -59,6 +61,8 @@ export interface Board {
   tiles: Tile[];
   /** The button that starts the belts; without one they always run. */
   beltButton?: string;
+  /** The button that turns every camera a quarter clockwise while it is held. */
+  cameraButton?: string;
 }
 
 /** A crate, or a power cell that has to end up in a socket. Both are pushed and pulled alike. */
@@ -102,6 +106,8 @@ export interface LevelData {
   benches?: Module[];
   /** The button 'a'-'d' that starts the belts. */
   belts?: string;
+  /** The button 'a'-'d' that turns the cameras. */
+  turns?: string;
   rows: string[];
 }
 

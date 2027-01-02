@@ -1,5 +1,5 @@
 import { HOLD_MS, STEP_MS } from '../input/repeater';
-import { BELT_MS, type Beam, beltsRun, crackingRobot, DELTA, destroyed, isBelow, isDoorOpen, isExitOpen, isPressed, kindAt, laserBeams, lanternLight, magnetTarget, tileAt } from '../core/rules';
+import { alarmed, cameraDir, cameraSight, BELT_MS, type Beam, beltsRun, crackingRobot, DELTA, destroyed, isBelow, isDoorOpen, isExitOpen, isPressed, kindAt, laserBeams, lanternLight, magnetTarget, tileAt } from '../core/rules';
 import type { Session } from '../core/session';
 import type { Box, Pos, Robot } from '../core/types';
 import { sprite } from './sprites';
@@ -34,6 +34,8 @@ export class Renderer {
   /** Positions as drawn; they glide towards the real grid positions. */
   private shown: { robots: Shown[]; boxes: Map<number, Shown> } = { robots: [], boxes: new Map() };
   /** Crates on their way into a fire. */
+  /** The angle each camera is drawn at, on its way to where it looks. */
+  private lenses = new Map<number, number>();
   private burning: { box: Box; from: Pos; to: Pos; born: number }[] = [];
   private doused: number[] = [];
   private wonAt = 0;
@@ -78,6 +80,7 @@ export class Renderer {
       this.session = session;
       this.shown = { robots: state.robots.map((p) => ({ ...p })), boxes: new Map(state.boxes.map((b) => [b.id, { x: b.x, y: b.y }])) };
       this.burning = [];
+      this.lenses.clear();
       this.wonAt = 0;
       this.doused = state.doused;
       this.dust = [];
@@ -187,6 +190,14 @@ export class Renderer {
           this.image(`sensor-${tile.robot + 1}`, px, py, s);
         } else if (tile.kind === 'emitter') {
           this.turned(tile.blinking ? 'emitter-blink' : 'emitter', mid.x, mid.y, s, Math.atan2(DELTA[tile.dir].y, DELTA[tile.dir].x));
+        } else if (tile.kind === 'camera') {
+          const dir = DELTA[cameraDir(board, state, tile.dir)];
+          const aim = Math.atan2(dir.y, dir.x);
+          const from = this.lenses.get(index) ?? aim;
+          // The shorter way round, a little at a time.
+          const angle = from + Math.atan2(Math.sin(aim - from), Math.cos(aim - from)) * 0.25;
+          this.lenses.set(index, angle);
+          this.turned(alarmed(board, state) ? 'camera-alert' : 'camera', mid.x, mid.y, s, angle);
         } else if (tile.kind === 'exit') {
           const open = isExitOpen(board, state);
           this.image(`exit-${tile.robot + 1}-${open ? 'on' : 'off'}`, px, py, s);
@@ -212,6 +223,13 @@ export class Renderer {
           this.door(board, tile.id, x, y, s, isDoorOpen(board, state, { x, y }));
         }
       }
+    }
+
+    // What the cameras see, red when that is a robot.
+    const seen = alarmed(board, state);
+    const pulse = Math.sin(now / (seen ? 90 : 400)) * 0.05;
+    for (const p of cameraSight(board, state)) {
+      this.rect(p.x * s + 1, p.y * s + 1, s - 2, s - 2, seen ? `rgba(255, 60, 50, ${0.32 + pulse})` : `rgba(255, 226, 90, ${0.2 + pulse})`);
     }
 
     const cracking = crackingRobot(board, state);

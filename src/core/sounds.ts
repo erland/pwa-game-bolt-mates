@@ -1,10 +1,10 @@
-import { beltsRun, isBelow, isDoorOpen, isExitOpen, isSolved, kindAt, laserBeams, tileAt } from './rules';
+import { alarmed, beltsRun, isBelow, isDoorOpen, isExitOpen, isSolved, kindAt, laserBeams, tileAt } from './rules';
 import type { Board, Command, Pos, State } from './types';
 
 /** Every sound the game can make. Each has a file of the same name in tvos/BoltMates/Sound. */
 export const SOUNDS = [
   'kor', 'knuff', 'magnet', 'kolv', 'lyft', 'byte', 'dorr', 'hiss-ner', 'hiss-upp', 'spegel', 'band', 'lykta', 'frys', 'uttag', 'utgang', 'klar', 'teleport', 'krymp',
-  'laser', 'spricka', 'ras', 'dod-eld', 'dod-laser', 'dod-fall',
+  'larm', 'laser', 'spricka', 'ras', 'dod-eld', 'dod-laser', 'dod-fall',
 ] as const;
 export type Sound = (typeof SOUNDS)[number];
 
@@ -62,6 +62,8 @@ export function soundsFor(board: Board, before: State, after: State, robot = 0, 
   if (seated(after) > seated(before)) heard.add('uttag');
   if (!isExitOpen(board, before) && isExitOpen(board, after)) heard.add('utgang');
   if (!laserBeams(board, before).length && laserBeams(board, after).length) heard.add('laser');
+
+  if (!alarmed(board, before) && alarmed(board, after)) heard.add('larm');
 
   if (after.lost) heard.add(DEATHS[after.lost]);
   else if (after.broken.length > before.broken.length) heard.add('ras');

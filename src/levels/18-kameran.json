@@ -1,0 +1,14 @@
+{
+  "id": "18",
+  "name": "Kameran",
+  "hint": "Så länge kameran ser en robot är dörr C stängd. Lådor skymmer sikten.",
+  "modules": ["none", "none"],
+  "rows": [
+    "############",
+    "######9#####",
+    "#1.....#..5#",
+    "#...$..C...#",
+    "#2.....#..6#",
+    "############"
+  ]
+}

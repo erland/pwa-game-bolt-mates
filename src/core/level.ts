@@ -16,6 +16,7 @@ import type { Bench, Board, Box, LevelData, Pos, State, Tile } from './types';
  *   '(' ')' '[' ']' conveyor belt moving left, right, up or down
  *   '/' '\\' mirror on a crate   'Y' 'Z' light receiver acting as button a or b
  *   '?' hidden floor, there only in lantern light
+ *   '7' '8' '9' '0' camera looking right, left, down or up; door C is shut while one sees a robot
  *   'a'-'d' button         'A'-'D' door opened by the button with the same letter
  */
 export function parseLevel(data: LevelData): { board: Board; state: State } {
@@ -68,6 +69,10 @@ export function parseLevel(data: LevelData): { board: Board; state: State } {
       else if (c === '{') tile = { kind: 'emitter', dir: 'left', blinking: true };
       else if (c === 'W') tile = { kind: 'emitter', dir: 'down', blinking: true };
       else if (c === 'M') tile = { kind: 'emitter', dir: 'up', blinking: true };
+      else if (c === '7') tile = { kind: 'camera', dir: 'right' };
+      else if (c === '8') tile = { kind: 'camera', dir: 'left' };
+      else if (c === '9') tile = { kind: 'camera', dir: 'down' };
+      else if (c === '0') tile = { kind: 'camera', dir: 'up' };
       else if (c === '3' || c === '4') tile = { kind: 'sensor', robot: c === '3' ? 0 : 1 };
       else if (c !== '.') throw new Error(`${data.id}: unknown tile '${c}'`);
       tiles.push(tile);
@@ -86,8 +91,13 @@ export function parseLevel(data: LevelData): { board: Board; state: State } {
 
   if (![0, 2].includes(count('teleport'))) throw new Error(`${data.id}: teleports 'o' come in pairs`);
 
+  // Cameras decide door C by themselves, so nothing else may go by that letter.
+  if (count('camera') && tiles.some((t) => (t.kind === 'button' || t.kind === 'elevator' || t.kind === 'receiver') && t.id === 'c')) {
+    throw new Error(`${data.id}: with cameras, the letter c is theirs`);
+  }
+
   return {
-    board: { id: data.id, name: data.name, hint: data.hint, width, height, tiles, beltButton: data.belts },
+    board: { id: data.id, name: data.name, hint: data.hint, width, height, tiles, beltButton: data.belts, cameraButton: data.turns },
     state: {
       robots: [
         { ...starts[0], dir: 'right', module: data.modules[0], carried: false, small: false },

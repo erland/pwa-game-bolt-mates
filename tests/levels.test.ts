@@ -173,6 +173,26 @@ describe('Isstrålen', () => {
   });
 });
 
+describe('the camera levels', () => {
+  const start = (id: string) => parseLevel(LEVELS.find((l) => l.id === id)!);
+  const untouched = (a: State, b: State) => JSON.stringify(a.boxes) === JSON.stringify(b.boxes);
+
+  it('need the crate to blind the camera', () => {
+    const { board, state } = start('18');
+    expect(solve(board, state, untouched)).toBeNull();
+  });
+
+  it('need the button that turns the camera', () => {
+    const { board, state } = start('19');
+    expect(solve({ ...board, cameraButton: undefined }, state)).toBeNull();
+  });
+
+  it('need the piston to get the crate past the tube', () => {
+    const { board, state } = start('20');
+    expect(solve(board, state, (_, __, step) => step.command.type !== 'action')).toBeNull();
+  });
+});
+
 describe('the exits', () => {
   it.each(LEVELS)('of $name are one for each robot', ({ rows }) => {
     const all = rows.join('');
