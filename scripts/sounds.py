@@ -158,9 +158,6 @@ def rullband():    # a motor starting up and rollers clattering
 def larm():    # two quick high beeps: somebody has been seen
     beep = lambda f: sweep(.09, f, f, 'soft')*env(int(SR*.09), .005, .03)
     return mix([(0, beep(880.0), .6), (.13, beep(1174.7), .6)], .24)
-def radar():   # one soft sonar ping
-    d = 0.35
-    return mix([(0, bell(987.8, .35, .09), 1)], d)
 def eko():     # a short, faint blip: the radar has reached somebody standing still
     return mix([(0, bell(1480.0, .18, .04), 1)], .18)
 def sedd():    # three sonar pips, rising: the radar has found someone
@@ -234,7 +231,6 @@ SOUNDS = {
     'spricka': (spricka, 0.65, 74391004399895011339416161278693000101, 0),
     'ras': (ras, 0.6, 462387413333128457679966396943851458, 0),
     'larm': (larm, 0.5, 1234567890123456789012345678901234567, 0),
-    'radar': (radar, 0.25, 2345678901234567890123456789012345678, 0),
     'eko': (eko, 0.22, 4567890123456789012345678901234567891, 0),
     'sedd': (sedd, 0.6, 3456789012345678901234567890123456789, 0),
     'dod-eld': (dod_eld, 0.65, 308761909378351478544671953133966037731, 0.1),

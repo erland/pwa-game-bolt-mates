@@ -1,6 +1,14 @@
 import Foundation
 
 /// Mirrors the JSON produced by src/native/bridge.ts.
+/// A camera and how many squares ahead each of its three lanes is clear: left, middle, right.
+struct Cone: Decodable {
+    let x: Int
+    let y: Int
+    let dir: Direction
+    let lanes: [Int]
+}
+
 struct GameView: Decodable {
     let index: Int
     let name: String
@@ -32,7 +40,7 @@ struct GameView: Decodable {
     let crackTime: Double
     let solved: Bool
     /// The squares that cameras watch, and whether they see a robot there.
-    let sight: [GridPoint]
+    let cones: [Cone]
     let alarm: Bool
     /// Where the radars stand, how far their beams have turned, and how long until the next turn, in
     /// seconds.

@@ -184,7 +184,8 @@ Webben och tvOS har samma flöde:
 - **Kamera** (`7` `8` `9` `0` åt höger, vänster, ner, upp): en stolpe som tittar fyra rutor framåt, tre
   rutor i bredd men bara en närmast linsen. Så länge den ser en robot är dörr C stängd (en dörr med
   någon i sig stängs ändå inte). Väggar, stängda dörrar, lådor och celler skymmer, men inte
-  glaslådor, och en låda mot linsen gör kameran blind. Ingen syns nere i en tunnel. Med `turns` i
+  glaslådor, och en låda mot linsen gör kameran blind. Synfältet ritas som en kon från linsen, avskuren
+  i varje rad där något står i vägen. Ingen syns nere i en tunnel. Med `turns` i
   banfilen vrids alla kameror ett kvarts varv medsols medan den knappen hålls ned. På banor med
   kamera används bokstaven C inte till något annat.
 - **Radar** (`@`): en stolpe som vaktar rutorna högst tre steg bort med en 80° bred stråle. Strålen går

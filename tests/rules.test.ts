@@ -592,12 +592,12 @@ describe('radars', () => {
     expect(s.sounds).not.toContain('eko');
   });
 
-  it('go round, and ping once a turn', () => {
+  it('go round without a sound', () => {
     const s = room();
     for (let i = 1; i <= 36; i++) {
       s.command(0, { type: 'sweep' });
       expect(s.state.sweep).toBe(i % 36);
-      expect(s.sounds.includes('radar')).toBe(i === 36);
+      expect(s.sounds.filter((n) => n !== 'eko')).toEqual([]);
     }
   });
 

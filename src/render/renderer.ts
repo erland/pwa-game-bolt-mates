@@ -1,5 +1,5 @@
 import { HOLD_MS, STEP_MS } from '../input/repeater';
-import { alarmed, radarPosts, radarTime, RADAR_BEAM, RADAR_RANGE, RADAR_TURN, cameraDir, cameraSight, BELT_MS, type Beam, beltsRun, crackingRobot, DELTA, destroyed, isBelow, isDoorOpen, isExitOpen, isPressed, kindAt, laserBeams, lanternLight, magnetTarget, tileAt } from '../core/rules';
+import { alarmed, radarPosts, radarTime, RADAR_BEAM, RADAR_RANGE, RADAR_TURN, cameraDir, cameraViews, BELT_MS, type Beam, type CameraView, beltsRun, crackingRobot, DELTA, destroyed, isBelow, isDoorOpen, isExitOpen, isPressed, kindAt, laserBeams, lanternLight, magnetTarget, tileAt } from '../core/rules';
 import type { Session } from '../core/session';
 import type { Box, Pos, Robot } from '../core/types';
 import { sprite } from './sprites';
@@ -13,6 +13,9 @@ const ROBOT_SIZE = 0.82;
 
 /** How long it takes for a robot to be destroyed. */
 export const DEATH_MS = 1300;
+/** The outline of what a camera sees, in squares ahead of it and to its right. */
+const CONE: [number, number][] = [[0.4, 0.25], [1.6, 1.5], [4.5, 1.5], [4.5, -1.5], [1.6, -1.5], [0.4, -0.25]];
+
 /** How long the ring round a robot that a radar has reached lasts. */
 const ECHO_MS = 500;
 /** How long a radar points out whoever it has seen, before that robot is destroyed. */
@@ -237,9 +240,8 @@ export class Renderer {
     // What the cameras see, red when that is a robot.
     const seen = alarmed(board, state);
     const pulse = Math.sin(now / (seen ? 90 : 400)) * 0.05;
-    for (const p of cameraSight(board, state)) {
-      this.rect(p.x * s + 1, p.y * s + 1, s - 2, s - 2, seen ? `rgba(255, 60, 50, ${0.32 + pulse})` : `rgba(255, 226, 90, ${0.2 + pulse})`);
-    }
+    const color = seen ? `rgba(255, 60, 50, ${0.36 + pulse})` : `rgba(255, 226, 90, ${0.24 + pulse})`;
+    for (const view of cameraViews(board, state)) this.cone(view, s, color);
 
     if (radarTime(board)) this.radar(board, state.sweep, sweeping, s, now, state.lost === 'radar');
 
@@ -346,6 +348,29 @@ export class Renderer {
       });
     if (party) this.cheer(state, s, party);
     if (state.lost === 'radar') this.spotted(board, dead, s, now);
+  }
+
+  /** What a camera sees: a cone from the lens, cut short in each lane where something is in the way. */
+  private cone(view: CameraView, s: number, color: string): void {
+    const ctx = this.ctx;
+    const ahead = DELTA[view.dir];
+    const [x, y] = [(view.x + 0.5) * s, (view.y + 0.5) * s];
+    // A point so many squares ahead of the camera and so many to its right.
+    const at = (d: number, side: number): [number, number] => [x + (ahead.x * d - ahead.y * side) * s, y + (ahead.y * d + ahead.x * side) * s];
+    ctx.save();
+    ctx.beginPath();
+    view.lanes.forEach((clear, i) => {
+      if (!clear) return;
+      const [ax, ay] = at(0.5, i - 1.5);
+      const [bx, by] = at(clear + 0.5, i - 0.5);
+      ctx.rect(Math.min(ax, bx), Math.min(ay, by), Math.abs(ax - bx), Math.abs(ay - by));
+    });
+    ctx.clip();
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    CONE.forEach(([d, side], i) => (i ? ctx.lineTo(...at(d, side)) : ctx.moveTo(...at(d, side))));
+    ctx.fill();
+    ctx.restore();
   }
 
   /** The radar beams, cut off where the radars' reach ends. What they cover is what is watched. */
