@@ -154,24 +154,28 @@ var BoltMates = (function(exports) {
 		return state.robots.some((r) => !isBelow(board, state, r) && sight.some((p) => same(p, r)));
 	}
 	/** How long until the radars turn, or 0 on a level without any. The core has no clock: send 'sweep'. */
-	var radarTime = (board) => board.tiles.some((t) => t.kind === "radar") ? 900 : 0;
-	/** The quarter around a radar that an offset lies in; each square is in exactly one. */
-	var quarter = (dx, dy) => dx > 0 && dy <= 0 ? 0 : dx >= 0 && dy > 0 ? 1 : dx < 0 && dy >= 0 ? 2 : 3;
+	var radarTime = (board) => board.tiles.some((t) => t.kind === "radar") ? 300 : 0;
+	/** Which way an offset lies from a radar, in degrees clockwise from straight up. */
+	var bearing = (dx, dy) => (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360;
 	function radarPosts(board) {
 		return board.tiles.flatMap((t, i) => t.kind === "radar" ? [{
 			x: i % board.width,
 			y: Math.floor(i / board.width)
 		}] : []);
 	}
-	/** Is this square within reach of a radar, in the given quarter, or in any? */
+	/**
+	* Is this square within reach of a radar, and under the beam as it is after `sweep` turns (or
+	* wherever the beam is, when not given)? A square counts by where its middle lies.
+	*/
 	function inRadar(board, p, sweep) {
 		return radarPosts(board).some((at) => {
 			const [dx, dy] = [p.x - at.x, p.y - at.y];
 			const reach = Math.max(Math.abs(dx), Math.abs(dy));
-			return reach > 0 && reach <= 3 && (sweep === void 0 || quarter(dx, dy) === sweep);
+			if (reach === 0 || reach > 3) return false;
+			return sweep === void 0 || (bearing(dx, dy) - sweep * 30 + 360 + 1e-6) % 360 < 60;
 		});
 	}
-	/** The floor that the radars watch in this quarter. */
+	/** The floor under the radar beams. */
 	function radarSight(board, sweep) {
 		return board.tiles.flatMap((t, i) => {
 			const p = {
@@ -747,7 +751,7 @@ var BoltMates = (function(exports) {
 		}) : state;
 		if (command.type === "sweep") return radarTime(board) ? {
 			...state,
-			sweep: (state.sweep + 1) % 4
+			sweep: (state.sweep + 1) % 12
 		} : state;
 		const next = command.type === "tick" ? tick$1(board, state) : command.type === "move" ? move(board, state, robot, command.dir) : command.type === "steer" ? steer$1(board, state, robot, command.dir) : use(board, state, robot);
 		if (next === state || next.lost) return next;
@@ -1663,7 +1667,7 @@ var BoltMates = (function(exports) {
 			alarm: alarmed(board, state),
 			radars: radarPosts(board),
 			swept: radarSight(board, state.sweep),
-			sweepsNext: radarSight(board, (state.sweep + 1) % 4),
+			sweepsNext: radarSight(board, (state.sweep + 1) % 12),
 			sweep: state.sweep,
 			radarTime: radarTime(board) / 1e3,
 			beltTime: beltTime(board, state) / 1e3,
