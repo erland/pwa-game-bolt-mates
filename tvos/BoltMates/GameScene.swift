@@ -162,7 +162,8 @@ final class GameScene: SKScene {
                 swept -= game.radarTime
                 game = core.sweep()
                 sounds.play(game.sounds)
-                refresh()
+                // Ten times a second, so only what the radars show is drawn again.
+                board.turnRadars(game)
             }
         }
         board.sweep(swept / game.radarTime)

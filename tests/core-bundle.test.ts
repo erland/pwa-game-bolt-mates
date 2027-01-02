@@ -20,7 +20,7 @@ describe('core.js', () => {
 
   it.each(solutions.map((solution, level) => [level + 1, solution] as const))('solves level %i', (level, solution) => {
     let view = JSON.parse(core.load(level - 1));
-    for (const step of solution.split(' ')) view = JSON.parse(step[1] === 'w' ? core.blink() : step[1] === 't' ? core.tick() : step[1] === 's' ? core.sweep() : core.command(Number(step[0]), dirs[step[1]]));
+    for (const step of solution.split(' ')) view = JSON.parse(step[1] === 'w' ? core.blink() : step[1] === 't' ? core.tick() : step[1] === 's' ? core.sweep(3) : core.command(Number(step[0]), dirs[step[1]]));
     expect(view.solved).toBe(true);
   });
 });

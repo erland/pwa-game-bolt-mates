@@ -147,10 +147,12 @@ export function alarmed(board: Board, state: State): boolean {
 export const RADAR_RANGE = 3;
 /** The beam is this wide, and turns this much at a time, in degrees clockwise. */
 export const RADAR_BEAM = 60;
-export const RADAR_TURN = 30;
+export const RADAR_TURN = 10;
 export const RADAR_STEPS = 360 / RADAR_TURN;
 /** How long the beam stays before it turns on: 3.6 s for a full circle. */
-export const RADAR_MS = 300;
+export const RADAR_MS = 100;
+/** The turns that an 's' in a solution, or one step of the solver, stands for: 30 degrees. */
+export const RADAR_STRIDE = 30 / RADAR_TURN;
 
 /** How long until the radars turn, or 0 on a level without any. The core has no clock: send 'sweep'. */
 export const radarTime = (board: Board): number => (board.tiles.some((t) => t.kind === 'radar') ? RADAR_MS : 0);
@@ -651,7 +653,7 @@ export function destroyed(board: Board, state: State): number[] {
 export function apply(board: Board, state: State, robot: number, command: Command): State {
   if (state.lost) return state;
   if (command.type === 'wait') return blinkTime(board, state) ? burn(board, { ...state, lit: !state.lit }) : state;
-  if (command.type === 'sweep') return radarTime(board) ? { ...state, sweep: (state.sweep + 1) % RADAR_STEPS } : state;
+  if (command.type === 'sweep') return radarTime(board) ? { ...state, sweep: (state.sweep + (command.turns ?? 1)) % RADAR_STEPS } : state;
   const next =
     command.type === 'tick' ? tick(board, state)
     : command.type === 'move' ? move(board, state, robot, command.dir)

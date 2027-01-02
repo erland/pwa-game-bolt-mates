@@ -18,8 +18,8 @@ final class BoardNode: SKNode {
     private var shownSight = ""
     /// What the radars watch, and their beams going round.
     private let radarLayer = SKNode()
-    private let nextQuarter = SKNode()
-    private var radarArms: [SKNode] = []
+    private let radarSquares = SKNode()
+    private var radarBeams: [SKNode] = []
     private var shownSweep = ""
     /// What a radar shows once it has seen someone.
     private let alarmLayer = SKNode()
@@ -75,7 +75,8 @@ final class BoardNode: SKNode {
             sightLayer.removeAllChildren()
             shownSight = ""
             radarLayer.removeAllChildren()
-            radarArms = []
+            radarBeams = []
+            radarSquares.removeAllChildren()
             shownSweep = ""
             alarmLayer.removeAllChildren()
             lenses = [:]
@@ -655,27 +656,29 @@ final class BoardNode: SKNode {
 
     private func drawRadar(_ view: GameView) {
         guard view.radarTime > 0 else { return }
+        if radarBeams.isEmpty { makeBeams(view) }
         let next = "\(view.index) \(side) \(view.sweep)"
         guard next != shownSweep else { return }
         shownSweep = next
-        radarLayer.removeAllChildren()
-        nextQuarter.removeAllChildren()
-        func squares(_ points: [GridPoint], alpha: CGFloat, in parent: SKNode) {
+        radarSquares.removeAllChildren()
+        func squares(_ points: [GridPoint], alpha: CGFloat) {
             for point in points {
                 let node = SKSpriteNode(color: Palette.radar, size: CGSize(width: side - 2, height: side - 2))
                 node.position = self.point(point)
                 node.alpha = alpha
-                parent.addChild(node)
+                radarSquares.addChild(node)
             }
         }
-        squares(view.swept, alpha: 0.32, in: radarLayer)
-        squares(view.sweepsNext.filter { !view.swept.contains($0) }, alpha: 0.12, in: nextQuarter)
-        nextQuarter.isHidden = true
-        radarLayer.addChild(nextQuarter)
-        // A 60 degree wedge, drawn pointing straight right, with a brighter leading edge below it.
+        squares(view.swept, alpha: 0.32)
+        squares(view.sweepsNext.filter { !view.swept.contains($0) }, alpha: 0.12)
+    }
+
+    /// A 60 degree wedge for each radar, drawn pointing straight right, with a brighter leading edge.
+    private func makeBeams(_ view: GameView) {
+        radarLayer.addChild(radarSquares)
         let reach = side * 3.5
         let half = CGFloat.pi / 6
-        radarArms = view.radars.map { post in
+        radarBeams = view.radars.map { post in
             let beam = SKNode()
             beam.position = self.point(post)
             let path = CGMutablePath()
@@ -696,15 +699,19 @@ final class BoardNode: SKNode {
         }
     }
 
-    /// Points the beams where the lit squares are, and `progress` of the way to the next turn hints at
-    /// what comes then.
+    /// The radars have turned; nothing else on the board has moved.
+    func turnRadars(_ view: GameView) {
+        self.view = view
+        drawRadar(view)
+    }
+
+    /// Glides the beams on, `progress` of the way to the next turn of ten degrees.
     func sweep(_ progress: Double) {
         guard let view else { return }
         // Degrees clockwise from straight up, which SpriteKit counts the other way from the right.
-        let middle = CGFloat(view.sweep) * 30 + 30
+        let middle = CGFloat(view.sweep) * 10 + 30 + (CGFloat(progress) - 0.5) * 10
         let angle = (90 - middle) * .pi / 180
-        radarArms.forEach { $0.zRotation = angle }
-        nextQuarter.isHidden = progress <= 0.4
+        radarBeams.forEach { $0.zRotation = angle }
     }
 
     /// The watched squares turn red and blink, and a beam goes from the nearest radar to the

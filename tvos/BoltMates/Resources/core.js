@@ -154,7 +154,7 @@ var BoltMates = (function(exports) {
 		return state.robots.some((r) => !isBelow(board, state, r) && sight.some((p) => same(p, r)));
 	}
 	/** How long until the radars turn, or 0 on a level without any. The core has no clock: send 'sweep'. */
-	var radarTime = (board) => board.tiles.some((t) => t.kind === "radar") ? 300 : 0;
+	var radarTime = (board) => board.tiles.some((t) => t.kind === "radar") ? 100 : 0;
 	/** Which way an offset lies from a radar, in degrees clockwise from straight up. */
 	var bearing = (dx, dy) => (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360;
 	function radarPosts(board) {
@@ -172,7 +172,7 @@ var BoltMates = (function(exports) {
 			const [dx, dy] = [p.x - at.x, p.y - at.y];
 			const reach = Math.max(Math.abs(dx), Math.abs(dy));
 			if (reach === 0 || reach > 3) return false;
-			return sweep === void 0 || (bearing(dx, dy) - sweep * 30 + 360 + 1e-6) % 360 < 60;
+			return sweep === void 0 || (bearing(dx, dy) - sweep * 10 + 360 + 1e-6) % 360 < 60;
 		});
 	}
 	/** The floor under the radar beams. */
@@ -751,7 +751,7 @@ var BoltMates = (function(exports) {
 		}) : state;
 		if (command.type === "sweep") return radarTime(board) ? {
 			...state,
-			sweep: (state.sweep + 1) % 12
+			sweep: (state.sweep + (command.turns ?? 1)) % 36
 		} : state;
 		const next = command.type === "tick" ? tick$1(board, state) : command.type === "move" ? move(board, state, robot, command.dir) : command.type === "steer" ? steer$1(board, state, robot, command.dir) : use(board, state, robot);
 		if (next === state || next.lost) return next;
@@ -1041,7 +1041,7 @@ var BoltMates = (function(exports) {
 		if (!isExitOpen(board, before) && isExitOpen(board, after)) heard.add("utgang");
 		if (!laserBeams(board, before).length && laserBeams(board, after).length) heard.add("laser");
 		if (!alarmed(board, before) && alarmed(board, after)) heard.add("larm");
-		if (command?.type === "sweep" && after.sweep === 0) heard.add("radar");
+		if (command?.type === "sweep" && after.sweep < before.sweep) heard.add("radar");
 		if (after.lost === "radar") heard.add("sedd");
 		if (after.lost) heard.add(DEATHS[after.lost]);
 		else if (after.broken.length > before.broken.length) heard.add("ras");
@@ -1667,7 +1667,7 @@ var BoltMates = (function(exports) {
 			alarm: alarmed(board, state),
 			radars: radarPosts(board),
 			swept: radarSight(board, state.sweep),
-			sweepsNext: radarSight(board, (state.sweep + 1) % 12),
+			sweepsNext: radarSight(board, (state.sweep + 3) % 36),
 			sweep: state.sweep,
 			radarTime: radarTime(board) / 1e3,
 			beltTime: beltTime(board, state) / 1e3,
@@ -1730,9 +1730,12 @@ var BoltMates = (function(exports) {
 		session.command(0, { type: "wait" });
 		return view();
 	}
-	/** Called when the radars have watched a quarter for long enough. */
-	function sweep() {
-		session.command(0, { type: "sweep" });
+	/** Called each time the radar beams are due to turn on. The tests turn them further at once. */
+	function sweep(turns = 1) {
+		session.command(0, {
+			type: "sweep",
+			turns
+		});
 		return view();
 	}
 	/** Called each time the running belts should move a step. */

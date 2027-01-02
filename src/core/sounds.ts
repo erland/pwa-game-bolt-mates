@@ -66,7 +66,7 @@ export function soundsFor(board: Board, before: State, after: State, robot = 0, 
   if (!alarmed(board, before) && alarmed(board, after)) heard.add('larm');
 
   // A ping each time the sweep comes round, and its own alarm when it has caught someone.
-  if (command?.type === 'sweep' && after.sweep === 0) heard.add('radar');
+  if (command?.type === 'sweep' && after.sweep < before.sweep) heard.add('radar');
   if (after.lost === 'radar') heard.add('sedd');
 
   if (after.lost) heard.add(DEATHS[after.lost]);
