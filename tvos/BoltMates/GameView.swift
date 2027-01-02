@@ -38,6 +38,8 @@ struct GameView: Decodable {
     /// seconds.
     let radars: [GridPoint]
     let sweep: Int
+    /// The robots that the latest turn of the radars reached standing still.
+    let echoes: [Int]
     let radarTime: Double
     /// What the latest command sounded like: names of files in Sound/.
     let sounds: [String]

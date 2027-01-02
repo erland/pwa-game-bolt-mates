@@ -58,11 +58,12 @@ const coop = () => wantsTwo && canPlayTwo();
 let blinked = 0;
 /** How long since the belts last moved. */
 let rolled = 0;
-/** How long the radars have watched the same quarter. */
+/** How long the radar beams have stayed where they are. */
 let swept = 0;
 
 function restart(): void {
   session.restart();
+  renderer.reset();
   blinked = rolled = swept = 0;
   stop();
 }
@@ -521,15 +522,17 @@ function crumble(now: number): number {
   return 0;
 }
 
-/** Turns the radars, which wait in menus. Returns how far they are through a quarter, 0 to 1. */
+/** Turns the radars, which wait in menus. Returns how far they are towards the next turn, 0 to 1. */
 function scan(dt: number): number {
   const time = radarTime(session.board);
   if (!time || menuOpen() || session.state.lost || session.solved) return time ? swept / time : 0;
   swept += dt;
   if (swept >= time) {
     swept -= time;
-    session.command(0, { type: 'sweep' });
+    session.command(0, { type: 'sweep', rolling: renderer.rolling(session.state) });
     session.sounds.forEach((name) => play(name));
+    renderer.echo(session.echoes, performance.now());
+    if (session.state.lost) refresh();
   }
   return Math.min(swept / time, 1);
 }

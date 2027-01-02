@@ -13,6 +13,8 @@ const ROBOT_SIZE = 0.82;
 
 /** How long it takes for a robot to be destroyed. */
 export const DEATH_MS = 1300;
+/** How long the ring round a robot that a radar has reached lasts. */
+const ECHO_MS = 500;
 /** How long a radar points out whoever it has seen, before that robot is destroyed. */
 export const SPOT_MS = 700;
 
@@ -62,6 +64,8 @@ export class Renderer {
   private frameTime = 0;
   /** When a robot was destroyed, for the animation of it. */
   private diedAt = 0;
+  /** The rings round robots that a radar has reached. */
+  private echoes: { robot: number; born: number }[] = [];
   /** Puffs of dust behind robots that are rolling. */
   private dust: { x: number; y: number; born: number }[] = [];
   /** Where the board was last drawn inside the canvas, in CSS pixels. */
@@ -301,6 +305,7 @@ export class Renderer {
     }
 
     this.drawDust(s, now);
+    this.drawEchoes(s, now);
 
     // A carried robot is drawn last, small and on top of its carrier; otherwise the lower one is in front.
     [...state.robots.entries()]
@@ -373,6 +378,21 @@ export class Renderer {
       ctx.lineTo(x + Math.cos(to) * half * 1.5, y + Math.sin(to) * half * 1.5);
       ctx.stroke();
       ctx.restore();
+    }
+  }
+
+  /** One ring that spreads from each robot the radars have just reached, and fades. */
+  private drawEchoes(s: number, now: number): void {
+    this.echoes = this.echoes.filter((e) => now - e.born < ECHO_MS);
+    const ctx = this.ctx;
+    for (const { robot, born } of this.echoes) {
+      const at = this.shown.robots[robot];
+      const t = Math.max(0, (now - born) / ECHO_MS);
+      ctx.strokeStyle = `rgba(190, 255, 200, ${0.8 * (1 - t)})`;
+      ctx.lineWidth = s * 0.06;
+      ctx.beginPath();
+      ctx.arc((at.x + 0.5) * s, (at.y + 0.5) * s, s * (0.35 + 0.4 * t), 0, Math.PI * 2);
+      ctx.stroke();
     }
   }
 
@@ -605,6 +625,25 @@ export class Renderer {
       if (p.pace === HOLD_MS) p.pace = STEP_MS;
     }
     this.nextPace = STEP_MS;
+  }
+
+  /** The robots that are still on their way to where they are. */
+  rolling(state: Session['state']): number[] {
+    return [0, 1].filter((i) => {
+      const [shown, robot] = [this.shown.robots[i], state.robots[i]];
+      return !!shown && !robot.carried && (shown.x !== robot.x || shown.y !== robot.y);
+    });
+  }
+
+  /** Rings round the robots that a radar has heard of, but not seen. */
+  echo(robots: number[], now: number): void {
+    for (const robot of robots) this.echoes.push({ robot, born: now });
+  }
+
+  /** Puts everything where it is, as when a level is started over. */
+  reset(): void {
+    this.session = null;
+    this.echoes = [];
   }
 
   /** Moves the drawn pieces towards where they really are. */

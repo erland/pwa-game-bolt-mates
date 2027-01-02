@@ -160,10 +160,12 @@ final class GameScene: SKScene {
             swept += elapsed
             if swept >= game.radarTime {
                 swept -= game.radarTime
-                game = core.sweep()
+                game = core.sweep(rolling: board.rolling(game))
                 sounds.play(game.sounds)
                 // Ten times a second, so only what the radars show is drawn again.
                 board.turnRadars(game)
+                board.echo(game.echoes)
+                if game.lost != nil { refresh() }
             }
         }
         board.sweep(swept / game.radarTime)
@@ -191,6 +193,7 @@ final class GameScene: SKScene {
     private func restartLevel() {
         sounds.stopAll()
         game = core.restart()
+        board.settle()
         blinked = 0
         rolled = 0
     }

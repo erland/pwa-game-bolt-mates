@@ -235,6 +235,39 @@ final class BoardNode: SKNode {
         context.cgContext.fillEllipse(in: CGRect(x: 0, y: 0, width: 64, height: 64))
     })
 
+    /// The robots that are still on their way to where they are.
+    func rolling(_ view: GameView) -> [Int] {
+        robotNodes.indices.filter { i in
+            let node = robotNodes[i]
+            guard let target = node.target, !view.robots[i].carried, !node.isWarping else { return false }
+            return node.position != target
+        }
+    }
+
+    /// One ring that spreads from each robot the radars have reached standing still, and fades.
+    func echo(_ robots: [Int]) {
+        for i in robots where robotNodes.indices.contains(i) {
+            let ring = SKShapeNode(circleOfRadius: side * 0.35)
+            ring.strokeColor = Palette.radarArm
+            ring.lineWidth = side * 0.06
+            ring.position = robotNodes[i].position
+            ring.zPosition = 5
+            ring.alpha = 0.8
+            addChild(ring)
+            ring.run(.sequence([
+                .group([.scale(to: 0.75 / 0.35, duration: 0.5), .fadeOut(withDuration: 0.5)]),
+                .removeFromParent(),
+            ]))
+        }
+    }
+
+    /// Puts everything where it is going at once, as when a level is started over.
+    func settle() {
+        for node in robotNodes + Array(boxNodes.values) {
+            if let target = node.target { node.position = target }
+        }
+    }
+
     /// The direction was let go before it repeated: finish the step at the ordinary speed.
     func hurry() {
         for node in robotNodes + Array(boxNodes.values) where node.pace == Repeater.hold {
@@ -650,12 +683,12 @@ final class BoardNode: SKNode {
         }
     }
 
-    /// A 60 degree wedge for each radar, drawn pointing straight right, with a brighter leading edge,
+    /// An 80 degree wedge for each radar, drawn pointing straight right, with a brighter leading edge,
     /// and cut off where the radar's reach ends. What it covers is what is watched.
     private func drawRadar(_ view: GameView) {
         guard view.radarTime > 0, radarBeams.isEmpty else { return }
         let reach = side * 5.25
-        let half = CGFloat.pi / 6
+        let half = CGFloat.pi * 2 / 9
         radarBeams = view.radars.map { post in
             let crop = SKCropNode()
             crop.position = self.point(post)
@@ -699,7 +732,7 @@ final class BoardNode: SKNode {
         guard let view else { return }
         // Degrees clockwise from straight up, which SpriteKit counts the other way from the right.
         let glide = view.lost == nil ? CGFloat(progress) - 0.5 : 0
-        let middle = CGFloat(view.sweep) * 10 + 30 + glide * 10
+        let middle = CGFloat(view.sweep) * 10 + 40 + glide * 10
         let angle = (90 - middle) * .pi / 180
         radarBeams.forEach { $0.zRotation = angle }
     }

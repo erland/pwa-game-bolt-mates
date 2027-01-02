@@ -146,7 +146,7 @@ export function alarmed(board: Board, state: State): boolean {
 /** How many squares a radar reaches in every direction. */
 export const RADAR_RANGE = 3;
 /** The beam is this wide, and turns this much at a time, in degrees clockwise. */
-export const RADAR_BEAM = 60;
+export const RADAR_BEAM = 80;
 export const RADAR_TURN = 10;
 export const RADAR_STEPS = 360 / RADAR_TURN;
 /** How long the beam stays before it turns on: 3.6 s for a full circle. */
@@ -186,7 +186,7 @@ function noticed(board: Board, before: State, after: State): number[] {
   if (!radarTime(board)) return [];
   return [0, 1].filter((i) => {
     const [from, to] = [before.robots[i], after.robots[i]];
-    if (same(from, to) || to.carried || to.small || isBelow(board, after, to)) return false;
+    if (same(from, to) || !shows(board, after, to)) return false;
     return inRadar(board, from, after.sweep) || inRadar(board, to, after.sweep);
   });
 }
@@ -641,11 +641,31 @@ export function destroyed(board: Board, state: State): number[] {
   return [0, 1].filter((i) => hit(state.robots[i]));
 }
 
+/** A radar notices no robot that is carried, too little to show, or down in a tunnel. */
+const shows = (board: Board, state: State, r: Robot): boolean => !r.carried && !r.small && !isBelow(board, state, r);
+
+/** The robots that the beam has just reached standing still: heard of, but not seen. */
+export function radarEchoes(board: Board, before: State, after: State): number[] {
+  if (!radarTime(board) || after.lost) return [];
+  return [0, 1].filter((i) => {
+    const r = after.robots[i];
+    return before.sweep !== after.sweep && same(before.robots[i], r) && shows(board, after, r) &&
+      inRadar(board, r, after.sweep) && !inRadar(board, r, before.sweep);
+  });
+}
+
+/** Turns the beams, and catches a robot that is still rolling when one comes over it. */
+function turnRadars(board: Board, state: State, turns: number, rolling: number[]): State {
+  const turned = { ...state, sweep: (state.sweep + turns) % RADAR_STEPS };
+  const caught = rolling.filter((i) => shows(board, turned, turned.robots[i]) && inRadar(board, turned.robots[i], turned.sweep));
+  return caught.length ? { ...turned, lost: 'radar', caught } : turned;
+}
+
 /** Returns the same object when nothing at all happened. */
 export function apply(board: Board, state: State, robot: number, command: Command): State {
   if (state.lost) return state;
   if (command.type === 'wait') return blinkTime(board, state) ? burn(board, { ...state, lit: !state.lit }) : state;
-  if (command.type === 'sweep') return radarTime(board) ? { ...state, sweep: (state.sweep + (command.turns ?? 1)) % RADAR_STEPS } : state;
+  if (command.type === 'sweep') return radarTime(board) ? turnRadars(board, state, command.turns ?? 1, command.rolling ?? []) : state;
   const next =
     command.type === 'tick' ? tick(board, state)
     : command.type === 'move' ? move(board, state, robot, command.dir)
