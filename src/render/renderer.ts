@@ -355,8 +355,9 @@ export class Renderer {
         if (!under.some((q) => q.x === p.x && q.y === p.y)) this.rect(p.x * s + 1, p.y * s + 1, s - 2, s - 2, 'rgba(110, 255, 150, 0.12)');
       }
     }
-    // It glides between the turns; canvas angles start to the right, not straight up.
-    const middle = sweep * RADAR_TURN + RADAR_BEAM / 2 + (alarm ? 0 : (progress - 0.5) * RADAR_TURN) - 90;
+    // It jumps with the squares, so that what it covers is always what is lit. Canvas angles start to
+    // the right, not straight up.
+    const middle = sweep * RADAR_TURN + RADAR_BEAM / 2 - 90;
     const [from, to] = [((middle - RADAR_BEAM / 2) * Math.PI) / 180, ((middle + RADAR_BEAM / 2) * Math.PI) / 180];
     const reach = s * (RADAR_RANGE + 0.5);
     for (const at of radarPosts(board)) {

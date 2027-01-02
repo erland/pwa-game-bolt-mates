@@ -696,11 +696,12 @@ final class BoardNode: SKNode {
         }
     }
 
-    /// Turns the beams, `progress` of the way to the next turn, and hints at what comes next.
+    /// Points the beams where the lit squares are, and `progress` of the way to the next turn hints at
+    /// what comes then.
     func sweep(_ progress: Double) {
         guard let view else { return }
         // Degrees clockwise from straight up, which SpriteKit counts the other way from the right.
-        let middle = CGFloat(view.sweep) * 30 + 30 + (CGFloat(progress) - 0.5) * 30
+        let middle = CGFloat(view.sweep) * 30 + 30
         let angle = (90 - middle) * .pi / 180
         radarArms.forEach { $0.zRotation = angle }
         nextQuarter.isHidden = progress <= 0.4
